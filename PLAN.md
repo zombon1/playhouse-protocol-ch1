@@ -4,32 +4,114 @@ All slices are ordered by dependency, self-contained, shippable, and verifiable 
 
 ---
 
-## Slice 1 (MVP): Playable 3D Room + First-Person Movement + Single-Hand GrabPack Door Scan + Settings & Checkpoint Store
-- **Size:** `M`
-- **Goal:** Deliver the smallest end-to-end playable version of the core *Poppy Playtime* loop: boot from Title Screen (or adjust Mouse Sens, FOV, Volume, Motion Blur, Camera Shake in Settings), walk/sprint/crouch inside the Reception Lobby (`Zone 1`), fire the extendable Blue Left Hand on a cable at a handprint scanner, hold for 5 seconds with audio/visual feedback to open a security shutter door into `Zone 2`, and auto-save the checkpoint to `localStorage`.
+## Slice 1 (MVP): 3D Room with First-Person Mouse Look & WASD Movement
+- **Size:** `S`
+- **Goal:** Deliver a playable 3D room (`Zone 1` Reception Lobby shell) that the player can walk around in using first-person Pointer Lock mouse look and `WASD` movement with wall collision. Nothing else.
 - **Files Touched:**
   - `package.json`, `tsconfig.json`, `vite.config.ts`, `eslint.config.js`, `index.html`
   - `src/types/game.ts`
-  - `src/state/settings.ts`
-  - `src/state/store.ts`
   - `src/core/input.ts`
   - `src/core/player.ts`
   - `src/core/renderer.ts`
-  - `src/core/audio.ts`
-  - `src/mechanics/grabpack.ts`
   - `src/world/textures.ts`
   - `src/world/worldBuilder.ts`
-  - `src/ui/hud.ts`
-  - `src/ui/menus.ts`
   - `src/main.ts`
-  - `tests/settings.test.ts`, `tests/store.test.ts`
+  - `tests/player.test.ts`
 - **Acceptance Test:**
-  - **Automated:** `vitest run` verifies `SettingsStore` clamps & persists all 5 required settings (`mouseSensitivity`, `fov`, `masterVolume`, `motionBlur`, `cameraShake`), `GameStateStore` auto-saves checkpoints on zone transitions, and `GrabPack` hand extension/retraction and 5-second scanner hold complete accurately.
-  - **End-to-End Playable:** Player spawns in Zone 1, toggles flashlight/crouch, fires Blue Hand at the door scanner, holds until the progress ring fills, watches the shutter door rise, walks into Zone 2, and sees the auto-save indicator.
+  - **Automated:** `vitest run` verifies `PlayerController` updates yaw/pitch from mouse deltas (clamping vertical pitch) and moves position along the horizontal plane with `WASD` while resolving room AABB wall collisions.
+  - **End-to-End Playable:** Player clicks the canvas to lock the pointer, looks around the 3D room smoothly with the mouse, and walks around with `WASD` without clipping through walls.
 
 ---
 
-## Slice 2: Zone 1 Complete — Gift Shop Clue, 4-Color Security Keypad & Collectible VHS/CRT System
+## Slice 2: Sprint & Crouch Movement Mechanics
+- **Size:** `S`
+- **Goal:** Add sprint (`Shift`) and crouch (`Ctrl`/`C`) states to `PlayerController`, adjusting movement speed, eye-height camera interpolation, and collision capsule height so the player can duck under low clearances.
+- **Files Touched:**
+  - `src/core/input.ts`
+  - `src/core/player.ts`
+  - `tests/player.test.ts`
+- **Acceptance Test:**
+  - **Automated:** `vitest run` verifies sprint speed multiplier, crouch speed reduction, lowered camera eye height when crouched, and refusal to uncrouch when underneath a low ceiling AABB.
+  - **End-to-End Playable:** Player sprints across the room with `Shift` and crouches smoothly with `Ctrl`/`C` to lowers their viewpoint.
+
+---
+
+## Slice 3: Settings Store & Title/Pause Settings UI
+- **Size:** `S`
+- **Goal:** Add the persistent `SettingsStore` (`localStorage`) and HTML5/CSS3 Title & Pause menus allowing the player to adjust Mouse Sensitivity, FOV, Master Volume, Motion Blur, and Camera Shake.
+- **Files Touched:**
+  - `src/state/settings.ts`
+  - `src/ui/menus.ts`
+  - `src/core/player.ts`
+  - `src/core/renderer.ts`
+  - `src/main.ts`
+  - `tests/settings.test.ts`
+- **Acceptance Test:**
+  - **Automated:** `vitest run` verifies `SettingsStore` clamps, updates, and persists all 5 settings (`mouseSensitivity`, `fov`, `masterVolume`, `motionBlur`, `cameraShake`) to `localStorage`.
+  - **End-to-End Playable:** Player opens Settings from the Title or Pause menu (`Esc`), adjusts FOV and Mouse Sensitivity sliders, resumes the game, and feels the immediate camera/look changes (which persist on page reload).
+
+---
+
+## Slice 4: Single-Hand GrabPack Launch & Retract Mechanic
+- **Size:** `M`
+- **Goal:** Implement the extendable Blue Left Hand GrabPack (`grabpack.ts`) with a 3D cable tether, raycast target hit detection, extension/retraction state machine, and procedural Web Audio launch/retract sound effects.
+- **Files Touched:**
+  - `src/mechanics/grabpack.ts`
+  - `src/core/audio.ts`
+  - `src/ui/hud.ts`
+  - `src/main.ts`
+  - `tests/grabpack.test.ts`
+- **Acceptance Test:**
+  - **Automated:** `vitest run` verifies `GrabPack` state transitions (`IDLE` → `EXTENDING` → `ATTACHED` → `RETRACTING` → `IDLE`), max cable reach limit, and retraction speed calculation.
+  - **End-to-End Playable:** Player left-clicks to fire the Blue Hand across the room onto a surface, sees the taut cable connecting the hand to the player, and watches/hears it snap back on release.
+
+---
+
+## Slice 5: Handprint Scanner with 5-Second Hold Progress
+- **Size:** `S`
+- **Goal:** Add the interactive handprint scanner prop and HUD progress ring that requires the GrabPack Blue Hand to stay attached for a continuous 5-second scan with rising pitch audio feedback, resetting if retracted early.
+- **Files Touched:**
+  - `src/mechanics/grabpack.ts`
+  - `src/world/worldBuilder.ts`
+  - `src/ui/hud.ts`
+  - `src/core/audio.ts`
+  - `tests/grabpack.test.ts`
+- **Acceptance Test:**
+  - **Automated:** `vitest run` verifies `ScannerController` increments hold progress while the matching GrabPack hand is attached, resets to `0` on early detachment, and transitions to `COMPLETED` at `5.0` seconds.
+  - **End-to-End Playable:** Player fires the Blue Hand at the wall-mounted handprint scanner, holds for 5 seconds while watching the HUD progress ring fill, and sees the scanner turn green (or reset if released early).
+
+---
+
+## Slice 6: Security Shutter Door Opening & Zone 2 Transition
+- **Size:** `S`
+- **Goal:** Connect the completed handprint scanner to an animated security shutter door and corridor leading into `Zone 2`, updating the dynamic door AABB collider so the player can walk through once raised.
+- **Files Touched:**
+  - `src/world/worldBuilder.ts`
+  - `src/core/player.ts`
+  - `src/main.ts`
+  - `tests/world.test.ts`
+- **Acceptance Test:**
+  - **Automated:** `vitest run` verifies the shutter door collider blocks passage while `CLOSED`/`OPENING` and removes collision blocking once `OPEN` after the scanner completes.
+  - **End-to-End Playable:** Player completes the 5-second scan, watches the heavy security shutter door slide upward with mechanical audio, and walks through the doorway into `Zone 2`.
+
+---
+
+## Slice 7: Checkpoint Save Store & Auto-Save on Zone Transition
+- **Size:** `S`
+- **Goal:** Implement `GameStateStore` (`src/state/store.ts`) to persist player zone, checkpoint state, and unlocked flags to `localStorage`, automatically saving when crossing into a new zone and displaying a HUD auto-save indicator.
+- **Files Touched:**
+  - `src/state/store.ts`
+  - `src/ui/hud.ts`
+  - `src/ui/menus.ts`
+  - `src/main.ts`
+  - `tests/store.test.ts`
+- **Acceptance Test:**
+  - **Automated:** `vitest run` verifies `GameStateStore` serializes/deserializes checkpoint state to `localStorage`, triggers auto-save on zone changes, and restores the saved zone on `Continue`.
+  - **End-to-End Playable:** Player walks through the open shutter door into `Zone 2`, sees the HUD auto-save indicator, refreshes the browser, clicks "Continue", and spawns directly at the `Zone 2` checkpoint.
+
+---
+
+## Slice 8: Zone 1 Complete — Gift Shop Clue, 4-Color Security Keypad & Collectible VHS/CRT System
 - **Size:** `M`
 - **Goal:** Complete Beat 1 of Chapter 1: add the Gift Shop with the hanging 4-color train clue (`Green → Pink → Yellow → Red`), the interactive 4-color keypad locking the Security Room, collectible VHS tapes + CRT TV playback with scanlines/subtitles/synthesized voice, and unlocking the GrabPack inside the Security Room instead of starting with it equipped.
 - **Files Touched:**
@@ -45,7 +127,7 @@ All slices are ordered by dependency, self-contained, shippable, and verifiable 
 
 ---
 
-## Slice 3: The Stitched Feral Dog Monster Rig ("Patches") + Zone 2 Rotunda Reveal & Blackout
+## Slice 9: The Stitched Feral Dog Monster Rig ("Patches") + Zone 2 Rotunda Reveal & Blackout
 - **Size:** `M`
 - **Goal:** Build the articulated 3D stitched-together feral dog monster ("Patches") with procedural patchwork fur, cross-stitch seams, split lupine jaw with teeth, and multi-jointed limbs. Place Patches on the central Rotunda pedestal (`Zone 2`), trigger the facility power outage when scanning the main corridor gate, dangle the Power Room key from Patches' raised paw, and make Patches vanish from the pedestal once power is restored.
 - **Files Touched:**
@@ -60,7 +142,7 @@ All slices are ordered by dependency, self-contained, shippable, and verifiable 
 
 ---
 
-## Slice 4: Conductive Pole Wire-Routing Engine + Zone 3 Power Room Puzzle
+## Slice 10: Conductive Pole Wire-Routing Engine + Zone 3 Power Room Puzzle
 - **Size:** `M`
 - **Goal:** Implement the electrical tether routing mechanic (`wireCircuit.ts`) where a live power socket connects through the GrabPack cable around conductive metal poles to energize a breaker, plus the Zone 3 Power Room level and the scripted ceiling-vent limb scare.
 - **Files Touched:**
@@ -74,7 +156,7 @@ All slices are ordered by dependency, self-contained, shippable, and verifiable 
 
 ---
 
-## Slice 5: Zone 4 Crane Hub (Red Right Hand Unlock) & Zone 5 "Make-A-Friend" Assembly Hall
+## Slice 11: Zone 4 Crane Hub (Red Right Hand Unlock) & Zone 5 "Make-A-Friend" Assembly Hall
 - **Size:** `M`
 - **Goal:** Build Zones 4 and 5: collect 4 fuse modules in the Crane Hub while catching a stalking glimpse of Patches retreating into an upper doorway, route upper-balcony power, lower the overhead crane to unlock the **Red Right Hand**, open the dual-hand scanner hatch, route the multi-level catwalk power circuit in the Assembly Hall, pull the 3 machine levers (Molding → Painting → Assembling), and place the finished toy on the exit pedestal.
 - **Files Touched:**
@@ -89,7 +171,7 @@ All slices are ordered by dependency, self-contained, shippable, and verifiable 
 
 ---
 
-## Slice 6: Zone 6 High-Intensity Vent Chase — Feral AI, Interactive Blast Doors & Scripted Near-Miss Scares
+## Slice 12: Zone 6 High-Intensity Vent Chase — Feral AI, Interactive Blast Doors & Scripted Near-Miss Scares
 - **Size:** `M`
 - **Goal:** Build the claustrophobic conveyor-vent chase sequence (`chaseDirector.ts` & `zonesFinale.ts`): auto-save checkpoint at chase start, rubber-banded feral quadrupedal pursuit by Patches, **2 interactive blast doors** the player must grab and slam shut mid-sprint (with metallic dent/impact animations as Patches rams them), **1 jammed crouch-slide gate**, **2 scripted near-miss scares** (stitched paws and snapping jaws smashing through side vent grates with sparks and camera shake), and the **full-screen animated jumpscare** + static respawn if caught.
 - **Files Touched:**
@@ -105,7 +187,7 @@ All slices are ordered by dependency, self-contained, shippable, and verifiable 
 
 ---
 
-## Slice 7: Catwalk Crate Finale, Zone 7 Ending Parlor & GitHub CI Guardrail
+## Slice 13: Catwalk Crate Finale, Zone 7 Ending Parlor & GitHub CI Guardrail
 - **Size:** `S`
 - **Goal:** Complete the Catwalk climax (pulling down the suspended overhead crate with both GrabPack hands within the 6-second window to crash the catwalk and send Patches tumbling off the pipes into the fog below), build `Zone 7` (the Victorian floral parlor room, final VHS tape, and illuminated display case cliffhanger ending), and add the GitHub Actions CI workflow (`.github/workflows/ci.yml`) running lint, type-check, and tests on every push.
 - **Files Touched:**
