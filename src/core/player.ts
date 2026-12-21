@@ -1,4 +1,4 @@
-import { AABB, Vec3 } from '../types/game';
+import { AABB, Vec3, ZoneId } from '../types/game';
 import { InputState } from './input';
 
 const MAX_PITCH = (85 * Math.PI) / 180;
@@ -18,6 +18,7 @@ export class PlayerController {
   public height = STANDING_HEIGHT;
   public isCrouching = false;
   public isSprinting = false;
+  public currentZone: ZoneId = 'zone1_lobby';
   public cameraOffset: Vec3 = { x: 0, y: 0, z: 0 };
   private readonly floorY: number;
   private bobTime = 0;
@@ -154,13 +155,39 @@ export class PlayerController {
     return true;
   }
 
+  public updateZone(triggers: ReadonlyArray<{ zone: ZoneId; bounds: AABB }>): boolean {
+    for (const trigger of triggers) {
+      const { bounds } = trigger;
+      if (
+        this.position.x >= bounds.minX &&
+        this.position.x <= bounds.maxX &&
+        this.position.y >= bounds.minY &&
+        this.position.y <= bounds.maxY &&
+        this.position.z >= bounds.minZ &&
+        this.position.z <= bounds.maxZ
+      ) {
+        if (this.currentZone !== trigger.zone) {
+          this.currentZone = trigger.zone;
+          return true;
+        }
+        return false;
+      }
+    }
+    return false;
+  }
+
   private resolveCollisions(colliders: AABB[]): void {
     const playerMinY = this.position.y - this.height;
     const playerMaxY = this.position.y;
 
     for (const box of colliders) {
-      // Skip boxes that do not overlap vertically with the player cylinder
-      if (playerMaxY <= box.minY || playerMinY >= box.maxY) {
+      // Skip degenerate/disabled boxes or boxes that do not overlap vertically
+      if (
+        box.minX >= box.maxX ||
+        box.minZ >= box.maxZ ||
+        playerMaxY <= box.minY ||
+        playerMinY >= box.maxY
+      ) {
         continue;
       }
 

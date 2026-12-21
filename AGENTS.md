@@ -14,8 +14,8 @@
 ## Never do
 - Only change what the current task requires. Don't refactor, rename,
   or reformat unrelated code. If you notice something else worth
-  fixing, tell me instead of fixing it.
 - Never hardcode or expose API keys, secrets or passwords. Use
+  fixing, tell me instead of fixing it.
   environment variables and never commit .env files.
 - Rate-limit any endpoint that costs money or calls a paid API.
 - Validate all user input on the server, never only in the browser.
