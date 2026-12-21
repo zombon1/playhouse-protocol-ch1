@@ -1,83 +1,59 @@
-import * as THREE from 'three';
+import { InputManager } from './core/input';
+import { PlayerController } from './core/player';
+import { createGameRenderer } from './core/renderer';
+import { buildLobbyRoom } from './world/worldBuilder';
 
-export function createHelloScene(canvas: HTMLCanvasElement): {
-  scene: THREE.Scene;
-  camera: THREE.PerspectiveCamera;
-  renderer: THREE.WebGLRenderer;
-  mesh: THREE.Mesh;
-  cleanup: () => void;
-} {
-  const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x0a0a0f);
+export function startApp(canvas: HTMLCanvasElement): () => void {
+  const statusBadge = document.getElementById('status-badge');
+  const gameRenderer = createGameRenderer(canvas);
+  const lobby = buildLobbyRoom(gameRenderer.scene);
+  const player = new PlayerController({ x: 0, y: 1.7, z: 3.5 });
 
-  const camera = new THREE.PerspectiveCamera(
-    75,
-    window.innerWidth / window.innerHeight,
-    0.1,
-    1000
-  );
-  camera.position.set(0, 1.2, 3);
-
-  const renderer = new THREE.WebGLRenderer({
-    canvas,
-    antialias: true,
+  const input = new InputManager(canvas, (locked) => {
+    if (statusBadge) {
+      statusBadge.textContent = locked
+        ? 'POINTER LOCKED // WASD: MOVE | MOUSE: LOOK | ESC: RELEASE'
+        : 'CLICK TO LOCK POINTER // WASD TO MOVE';
+    }
   });
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
-  // Ambient + Directional lighting
-  const ambient = new THREE.AmbientLight(0xffffff, 0.4);
-  scene.add(ambient);
+  let lastTime = performance.now();
+  let animationFrameId = 0;
 
-  const dirLight = new THREE.DirectionalLight(0x79c0ff, 1.2);
-  dirLight.position.set(3, 5, 4);
-  scene.add(dirLight);
+  const tick = (now: number): void => {
+    const dt = Math.min((now - lastTime) / 1000, 0.1);
+    lastTime = now;
 
-  // Decorative hello-world placeholder mesh (crate geometry)
-  const geometry = new THREE.BoxGeometry(1, 1, 1);
-  const material = new THREE.MeshStandardMaterial({
-    color: 0x3d4451,
-    roughness: 0.4,
-    metalness: 0.2,
-  });
-  const mesh = new THREE.Mesh(geometry, material);
-  scene.add(mesh);
+    const snapshot = input.consumeSnapshot();
+    player.update(dt, snapshot, lobby.colliders);
 
-  let animationFrameId: number;
-  const onResize = (): void => {
-    camera.aspect = window.innerWidth / window.innerHeight;
-    camera.updateProjectionMatrix();
-    renderer.setSize(window.innerWidth, window.innerHeight);
+    gameRenderer.camera.position.set(
+      player.position.x,
+      player.position.y,
+      player.position.z
+    );
+    gameRenderer.camera.rotation.y = player.yaw;
+    gameRenderer.camera.rotation.x = player.pitch;
+
+    gameRenderer.render();
+    animationFrameId = requestAnimationFrame(tick);
   };
 
-  window.addEventListener('resize', onResize);
+  animationFrameId = requestAnimationFrame(tick);
 
-  const animate = (): void => {
-    mesh.rotation.x += 0.005;
-    mesh.rotation.y += 0.01;
-    renderer.render(scene, camera);
-    animationFrameId = requestAnimationFrame(animate);
-  };
-  animate();
-
-  const cleanup = (): void => {
+  return () => {
     cancelAnimationFrame(animationFrameId);
-    window.removeEventListener('resize', onResize);
-    geometry.dispose();
-    material.dispose();
-    renderer.dispose();
+    input.dispose();
+    gameRenderer.dispose();
   };
-
-  return { scene, camera, renderer, mesh, cleanup };
 }
 
 function bootstrap(): void {
   const canvas = document.getElementById('game-canvas') as HTMLCanvasElement | null;
   if (!canvas) return;
-  createHelloScene(canvas);
+  startApp(canvas);
 }
 
 if (typeof window !== 'undefined') {
   bootstrap();
 }
-
