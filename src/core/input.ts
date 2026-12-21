@@ -3,6 +3,8 @@ export interface InputState {
   backward: boolean;
   left: boolean;
   right: boolean;
+  sprint: boolean;
+  crouch: boolean;
   mouseDeltaX: number;
   mouseDeltaY: number;
   pointerLocked: boolean;
@@ -14,6 +16,8 @@ export class InputManager {
     backward: false,
     left: false,
     right: false,
+    sprint: false,
+    crouch: false,
     mouseDeltaX: 0,
     mouseDeltaY: 0,
     pointerLocked: false,
@@ -50,6 +54,8 @@ export class InputManager {
       this.state.backward = false;
       this.state.left = false;
       this.state.right = false;
+      this.state.sprint = false;
+      this.state.crouch = false;
       this.state.mouseDeltaX = 0;
       this.state.mouseDeltaY = 0;
     }
@@ -82,6 +88,15 @@ export class InputManager {
       case 'KeyD':
       case 'ArrowRight':
         this.state.right = pressed;
+        break;
+      case 'ShiftLeft':
+      case 'ShiftRight':
+        this.state.sprint = pressed;
+        break;
+      case 'ControlLeft':
+      case 'ControlRight':
+      case 'KeyC':
+        this.state.crouch = pressed;
         break;
     }
   }

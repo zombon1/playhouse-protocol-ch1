@@ -4,19 +4,36 @@ import { InputState } from './input';
 const MAX_PITCH = (85 * Math.PI) / 180;
 const BASE_MOUSE_SENSITIVITY = 0.0022;
 const WALK_SPEED = 4.2;
+const SPRINT_MULTIPLIER = 1.6;
+const CROUCH_MULTIPLIER = 0.5;
+const STANDING_HEIGHT = 1.7;
+const CROUCH_HEIGHT = 0.95;
+const CROUCH_INTERP_SPEED = 12;
 
 export class PlayerController {
   public position: Vec3;
   public yaw = 0;
   public pitch = 0;
   public readonly radius = 0.4;
-  public readonly height = 1.7;
+  public height = STANDING_HEIGHT;
+  public isCrouching = false;
+  public isSprinting = false;
+  public cameraOffset: Vec3 = { x: 0, y: 0, z: 0 };
+  private readonly floorY: number;
+  private bobTime = 0;
 
-  constructor(initialPosition: Vec3 = { x: 0, y: 1.7, z: 3.5 }) {
+  constructor(initialPosition: Vec3 = { x: 0, y: STANDING_HEIGHT, z: 3.5 }) {
     this.position = { ...initialPosition };
+    this.floorY = initialPosition.y - STANDING_HEIGHT;
   }
 
-  public update(dt: number, input: InputState, colliders: AABB[], sensitivity = 1.0): void {
+  public update(
+    dt: number,
+    input: InputState,
+    colliders: AABB[],
+    sensitivity = 1.0,
+    cameraShakeEnabled = true
+  ): void {
     if (input.pointerLocked) {
       const lookScale = BASE_MOUSE_SENSITIVITY * sensitivity;
       this.yaw -= input.mouseDeltaX * lookScale;
@@ -52,10 +69,32 @@ export class PlayerController {
       moveZ -= rightZ;
     }
 
+    if (input.crouch) {
+      this.isCrouching = true;
+    } else if (this.isCrouching && this.canStandUp(colliders)) {
+      this.isCrouching = false;
+    }
+
+    this.isSprinting = input.sprint && !this.isCrouching;
+
+    const targetHeight = this.isCrouching ? CROUCH_HEIGHT : STANDING_HEIGHT;
+    const interpAlpha = Math.min(1, CROUCH_INTERP_SPEED * dt);
+    this.height += (targetHeight - this.height) * interpAlpha;
+    if (Math.abs(targetHeight - this.height) < 1e-4) {
+      this.height = targetHeight;
+    }
+    this.position.y = this.floorY + this.height;
+
     const length = Math.hypot(moveX, moveZ);
     if (length > 0) {
-      moveX = (moveX / length) * WALK_SPEED * dt;
-      moveZ = (moveZ / length) * WALK_SPEED * dt;
+      let speed = WALK_SPEED;
+      if (this.isCrouching) {
+        speed *= CROUCH_MULTIPLIER;
+      } else if (this.isSprinting) {
+        speed *= SPRINT_MULTIPLIER;
+      }
+      moveX = (moveX / length) * speed * dt;
+      moveZ = (moveZ / length) * speed * dt;
     }
 
     // Apply horizontal movement and resolve collisions per-axis for smooth wall sliding
@@ -64,6 +103,55 @@ export class PlayerController {
 
     this.position.z += moveZ;
     this.resolveCollisions(colliders);
+
+    this.updateCameraBob(dt, length > 0, cameraShakeEnabled);
+  }
+
+  private updateCameraBob(dt: number, isMoving: boolean, enabled: boolean): void {
+    if (!enabled) {
+      this.cameraOffset.x = 0;
+      this.cameraOffset.y = 0;
+      this.cameraOffset.z = 0;
+      return;
+    }
+
+    if (isMoving) {
+      const freq = this.isSprinting ? 11.5 : this.isCrouching ? 5.5 : 8.0;
+      const amp = this.isSprinting ? 0.055 : this.isCrouching ? 0.018 : 0.032;
+      this.bobTime += dt * freq;
+      this.cameraOffset.x = Math.cos(this.bobTime) * amp * 0.5;
+      this.cameraOffset.y = Math.sin(this.bobTime * 2) * amp;
+      this.cameraOffset.z = 0;
+    } else {
+      const decay = Math.min(1, dt * 10);
+      this.cameraOffset.x += (0 - this.cameraOffset.x) * decay;
+      this.cameraOffset.y += (0 - this.cameraOffset.y) * decay;
+      this.cameraOffset.z = 0;
+    }
+  }
+
+  private canStandUp(colliders: AABB[]): boolean {
+    const standMinY = this.floorY + CROUCH_HEIGHT;
+    const standMaxY = this.floorY + STANDING_HEIGHT;
+    const clearanceRadius = this.radius - 1e-3;
+    const clearanceRadiusSq = clearanceRadius * clearanceRadius;
+
+    for (const box of colliders) {
+      if (standMaxY <= box.minY || standMinY >= box.maxY) {
+        continue;
+      }
+
+      const closestX = Math.max(box.minX, Math.min(this.position.x, box.maxX));
+      const closestZ = Math.max(box.minZ, Math.min(this.position.z, box.maxZ));
+
+      const dx = this.position.x - closestX;
+      const dz = this.position.z - closestZ;
+      if (dx * dx + dz * dz < clearanceRadiusSq) {
+        return false;
+      }
+    }
+
+    return true;
   }
 
   private resolveCollisions(colliders: AABB[]): void {

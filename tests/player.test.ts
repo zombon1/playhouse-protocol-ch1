@@ -9,6 +9,8 @@ function createIdleInput(): InputState {
     backward: false,
     left: false,
     right: false,
+    sprint: false,
+    crouch: false,
     mouseDeltaX: 0,
     mouseDeltaY: 0,
     pointerLocked: true,
@@ -81,5 +83,123 @@ describe('PlayerController (Slice 1: Mouse Look & WASD + AABB Wall Collision)', 
     }
 
     expect(player.position.z).toBeGreaterThanOrEqual(-6 + player.radius - 1e-4);
+  });
+});
+
+describe('PlayerController (Slice 2: Sprint & Crouch Movement Mechanics)', () => {
+  const lowCeiling: AABB = {
+    minX: -2,
+    maxX: 2,
+    minY: 1.2,
+    maxY: 2.2,
+    minZ: -3,
+    maxZ: -1,
+  };
+
+  it('applies sprint speed multiplier when Shift is held', () => {
+    const walker = new PlayerController({ x: 0, y: 1.7, z: 0 });
+    const sprinter = new PlayerController({ x: 0, y: 1.7, z: 0 });
+
+    const walkInput = createIdleInput();
+    walkInput.forward = true;
+    walker.update(0.5, walkInput, []);
+
+    const sprintInput = createIdleInput();
+    sprintInput.forward = true;
+    sprintInput.sprint = true;
+    sprinter.update(0.5, sprintInput, []);
+
+    const walkDist = Math.abs(walker.position.z);
+    const sprintDist = Math.abs(sprinter.position.z);
+
+    expect(sprinter.isSprinting).toBe(true);
+    expect(sprintDist).toBeGreaterThan(walkDist * 1.4);
+  });
+
+  it('applies crouch speed reduction and prevents sprinting while crouched', () => {
+    const walker = new PlayerController({ x: 0, y: 1.7, z: 0 });
+    const croucher = new PlayerController({ x: 0, y: 1.7, z: 0 });
+
+    const walkInput = createIdleInput();
+    walkInput.forward = true;
+    walker.update(0.5, walkInput, []);
+
+    const crouchInput = createIdleInput();
+    crouchInput.forward = true;
+    crouchInput.crouch = true;
+    crouchInput.sprint = true;
+    croucher.update(0.5, crouchInput, []);
+
+    const walkDist = Math.abs(walker.position.z);
+    const crouchDist = Math.abs(croucher.position.z);
+
+    expect(croucher.isCrouching).toBe(true);
+    expect(croucher.isSprinting).toBe(false);
+    expect(crouchDist).toBeLessThan(walkDist * 0.7);
+  });
+
+  it('lowers camera eye height and collision height when crouched so player can duck under a low clearance', () => {
+    const standingPlayer = new PlayerController({ x: 0, y: 1.7, z: 0 });
+    const walkInput = createIdleInput();
+    walkInput.forward = true;
+
+    for (let i = 0; i < 60; i++) {
+      standingPlayer.update(1 / 60, walkInput, [lowCeiling]);
+    }
+    // Blocked by low ceiling at z = -1 (plus radius 0.4 -> z >= -0.6)
+    expect(standingPlayer.position.z).toBeGreaterThanOrEqual(-1 + standingPlayer.radius - 1e-4);
+
+    const crouchedPlayer = new PlayerController({ x: 0, y: 1.7, z: 0 });
+    const crouchInput = createIdleInput();
+    crouchInput.crouch = true;
+
+    // Allow eye height and capsule height to interpolate down
+    for (let i = 0; i < 60; i++) {
+      crouchedPlayer.update(1 / 60, crouchInput, [lowCeiling]);
+    }
+
+    expect(crouchedPlayer.position.y).toBeLessThan(1.1);
+    expect(crouchedPlayer.height).toBeLessThan(1.1);
+
+    // Now walk forward under the low ceiling
+    crouchInput.forward = true;
+    for (let i = 0; i < 60; i++) {
+      crouchedPlayer.update(1 / 60, crouchInput, [lowCeiling]);
+    }
+
+    expect(crouchedPlayer.position.z).toBeLessThan(-1.5);
+  });
+
+  it('refuses to uncrouch underneath a low ceiling AABB and stands up once clear', () => {
+    const player = new PlayerController({ x: 0, y: 1.7, z: -2 });
+    const crouchInput = createIdleInput();
+    crouchInput.crouch = true;
+
+    // Crouch down first (in open space, then place under low ceiling)
+    for (let i = 0; i < 60; i++) {
+      player.update(1 / 60, crouchInput, []);
+    }
+    expect(player.isCrouching).toBe(true);
+    expect(player.position.y).toBeLessThan(1.1);
+
+    // Release crouch while directly underneath lowCeiling (z = -2 is inside [-3, -1])
+    const releaseInput = createIdleInput();
+    for (let i = 0; i < 60; i++) {
+      player.update(1 / 60, releaseInput, [lowCeiling]);
+    }
+
+    expect(player.isCrouching).toBe(true);
+    expect(player.position.y).toBeLessThan(1.1);
+
+    // Move out from under the low ceiling (past z = -3) and release crouch
+    const moveOutInput = createIdleInput();
+    moveOutInput.forward = true;
+    for (let i = 0; i < 90; i++) {
+      player.update(1 / 60, moveOutInput, [lowCeiling]);
+    }
+
+    expect(player.position.z).toBeLessThan(-3 - player.radius);
+    expect(player.isCrouching).toBe(false);
+    expect(player.position.y).toBeCloseTo(1.7, 2);
   });
 });

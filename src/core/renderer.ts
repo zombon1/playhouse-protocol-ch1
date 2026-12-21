@@ -4,7 +4,9 @@ export interface GameRenderer {
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   renderer: THREE.WebGLRenderer;
-  render: () => void;
+  setFov: (fov: number) => void;
+  setMotionBlur: (enabled: boolean) => void;
+  render: (angularSpeed?: number) => void;
   dispose: () => void;
 }
 
@@ -51,14 +53,36 @@ export function createGameRenderer(canvas: HTMLCanvasElement): GameRenderer {
 
   window.addEventListener('resize', onResize);
 
-  const render = (): void => {
+  let motionBlurEnabled = true;
+
+  const setFov = (fov: number): void => {
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+  };
+
+  const setMotionBlur = (enabled: boolean): void => {
+    motionBlurEnabled = enabled;
+    canvas.dataset.motionBlur = enabled ? 'on' : 'off';
+    if (!enabled) {
+      canvas.style.filter = '';
+    }
+  };
+
+  const render = (angularSpeed = 0): void => {
+    if (motionBlurEnabled && angularSpeed > 0.015) {
+      const blurPx = Math.min(2.5, angularSpeed * 18);
+      canvas.style.filter = `blur(${blurPx.toFixed(2)}px)`;
+    } else if (canvas.style.filter) {
+      canvas.style.filter = '';
+    }
     renderer.render(scene, camera);
   };
 
   const dispose = (): void => {
     window.removeEventListener('resize', onResize);
+    canvas.style.filter = '';
     renderer.dispose();
   };
 
-  return { scene, camera, renderer, render, dispose };
+  return { scene, camera, renderer, setFov, setMotionBlur, render, dispose };
 }
