@@ -1,10 +1,17 @@
 import { SETTINGS_BOUNDS, SettingsStore } from '../state/settings';
-import { SettingsState } from '../types/game';
+import { SettingsState, ZoneId } from '../types/game';
 
-export type MenuScreen = 'title' | 'paused' | 'settings' | 'playing';
+export type MenuScreen = 'title' | 'paused' | 'settings' | 'checkpoints' | 'playing';
+
+export interface CheckpointOption {
+  zone: ZoneId;
+  label: string;
+}
 
 export interface MenuCallbacks {
   onPlay: () => void;
+  onContinue?: () => void;
+  onLoadCheckpoint?: (zone: ZoneId) => void;
   onResume: () => void;
   onReturnToTitle?: () => void;
 }
@@ -68,6 +75,11 @@ export class MenuController {
   private titlePanel!: HTMLDivElement;
   private pausePanel!: HTMLDivElement;
   private settingsPanel!: HTMLDivElement;
+  private checkpointsPanel!: HTMLDivElement;
+  private checkpointsList!: HTMLDivElement;
+  private continueBtn!: HTMLButtonElement;
+  private checkpointsBtn!: HTMLButtonElement;
+  private playBtn!: HTMLButtonElement;
 
   constructor(store: SettingsStore, callbacks: MenuCallbacks) {
     this.store = store;
@@ -99,11 +111,33 @@ export class MenuController {
     this.titlePanel.style.display = next === 'title' ? 'block' : 'none';
     this.pausePanel.style.display = next === 'paused' ? 'block' : 'none';
     this.settingsPanel.style.display = next === 'settings' ? 'block' : 'none';
+    this.checkpointsPanel.style.display = next === 'checkpoints' ? 'block' : 'none';
   }
 
   public openSettings(from: 'title' | 'paused'): void {
     this.returnScreen = from;
     this.setScreen('settings');
+  }
+
+  public setHasSave(
+    hasSave: boolean,
+    zoneLabel?: string,
+    reachedCheckpoints: CheckpointOption[] = []
+  ): void {
+    this.continueBtn.style.display = hasSave ? 'block' : 'none';
+    this.continueBtn.textContent = zoneLabel ? `Continue (${zoneLabel})` : 'Continue';
+    this.checkpointsBtn.style.display = hasSave && reachedCheckpoints.length > 0 ? 'block' : 'none';
+    this.playBtn.textContent = hasSave ? 'New Game' : 'Play';
+    this.playBtn.classList.toggle('primary', !hasSave);
+
+    this.checkpointsList.innerHTML = '';
+    for (const cp of reachedCheckpoints) {
+      const btn = document.createElement('button');
+      btn.className = 'menu-btn';
+      btn.textContent = cp.label;
+      btn.addEventListener('click', () => this.callbacks.onLoadCheckpoint?.(cp.zone));
+      this.checkpointsList.appendChild(btn);
+    }
   }
 
   public dispose(): void {
@@ -116,6 +150,8 @@ export class MenuController {
     if (e.code !== 'Escape') return;
     if (this.screen === 'settings') {
       this.setScreen(this.returnScreen);
+    } else if (this.screen === 'checkpoints') {
+      this.setScreen('title');
     }
   };
 
@@ -134,6 +170,8 @@ export class MenuController {
       <div class="menu-title">PLAYHOUSE PROTOCOL</div>
       <div class="menu-subtitle">CHAPTER 1 // RECEPTION LOBBY</div>
       <div class="menu-actions">
+        <button class="menu-btn primary" data-action="continue" style="display: none">Continue</button>
+        <button class="menu-btn" data-action="checkpoints" style="display: none">Load Checkpoint</button>
         <button class="menu-btn primary" data-action="play">Play</button>
         <button class="menu-btn" data-action="title-settings">Settings</button>
       </div>
@@ -176,7 +214,18 @@ export class MenuController {
       </div>
     `;
 
-    this.overlay.append(this.titlePanel, this.pausePanel, this.settingsPanel);
+    this.checkpointsPanel = document.createElement('div');
+    this.checkpointsPanel.className = 'menu-panel';
+    this.checkpointsPanel.innerHTML = `
+      <div class="menu-title">CHECKPOINTS</div>
+      <div class="menu-subtitle">SELECT A REACHED ZONE (PROGRESS PRESERVED)</div>
+      <div class="menu-actions" id="checkpoints-list"></div>
+      <div class="menu-row">
+        <button class="menu-btn primary" data-action="checkpoints-back">Back</button>
+      </div>
+    `;
+
+    this.overlay.append(this.titlePanel, this.pausePanel, this.settingsPanel, this.checkpointsPanel);
     this.bindPanelEvents();
   }
 
@@ -190,7 +239,20 @@ export class MenuController {
     this.blurInput = this.settingsPanel.querySelector('#inp-blur') as HTMLInputElement;
     this.shakeInput = this.settingsPanel.querySelector('#inp-shake') as HTMLInputElement;
 
-    this.titlePanel.querySelector('[data-action="play"]')?.addEventListener('click', () => {
+    this.continueBtn = this.titlePanel.querySelector('[data-action="continue"]') as HTMLButtonElement;
+    this.checkpointsBtn = this.titlePanel.querySelector('[data-action="checkpoints"]') as HTMLButtonElement;
+    this.playBtn = this.titlePanel.querySelector('[data-action="play"]') as HTMLButtonElement;
+    this.checkpointsList = this.checkpointsPanel.querySelector('#checkpoints-list') as HTMLDivElement;
+    this.continueBtn.addEventListener('click', () => {
+      this.callbacks.onContinue?.();
+    });
+    this.checkpointsBtn.addEventListener('click', () => {
+      this.setScreen('checkpoints');
+    });
+    this.checkpointsPanel.querySelector('[data-action="checkpoints-back"]')?.addEventListener('click', () => {
+      this.setScreen('title');
+    });
+    this.playBtn.addEventListener('click', () => {
       this.callbacks.onPlay();
     });
     this.titlePanel.querySelector('[data-action="title-settings"]')?.addEventListener('click', () => {

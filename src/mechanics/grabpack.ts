@@ -246,7 +246,18 @@ export class GrabPackRig {
     this.scene.add(this.handGroup, this.cableMesh);
   }
 
+  public setVisible(visible: boolean): void {
+    this.handGroup.visible = visible;
+    if (!visible) {
+      this.cableMesh.visible = false;
+    }
+  }
+
   public sync(grabPack: GrabPack, anchor: Vec3, camera: THREE.Camera): void {
+    if (!this.handGroup.visible) {
+      this.cableMesh.visible = false;
+      return;
+    }
     this.vStart.set(anchor.x, anchor.y, anchor.z);
     this.vEnd.set(grabPack.handPosition.x, grabPack.handPosition.y, grabPack.handPosition.z);
     this.handGroup.position.copy(this.vEnd);
@@ -303,6 +314,16 @@ export class ScannerController {
   public get progress(): number {
     if (this.state === 'COMPLETED') return 1;
     return Math.min(1, Math.max(0, this.elapsed / this.durationSeconds));
+  }
+
+  public complete(): void {
+    this.elapsed = this.durationSeconds;
+    this.state = 'COMPLETED';
+  }
+
+  public reset(): void {
+    this.elapsed = 0;
+    this.state = 'IDLE';
   }
 
   public update(

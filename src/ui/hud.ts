@@ -109,6 +109,40 @@ const HUD_CSS = `
   border-color: #2ea043;
   color: #56d364;
 }
+#autosave-hud {
+  position: fixed; right: 24px; bottom: 72px; z-index: 12; pointer-events: none;
+  display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 5px;
+  background: rgba(14, 18, 26, 0.9); border: 1px solid #2ea043;
+  font-family: 'Courier New', monospace; font-size: 11px; letter-spacing: 1px; color: #56d364;
+  opacity: 0; transform: translateY(6px); transition: opacity 0.2s ease, transform 0.2s ease;
+}
+#autosave-hud.visible { opacity: 1; transform: translateY(0); }
+.autosave-dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: #3fb950; box-shadow: 0 0 8px rgba(63, 185, 80, 0.85);
+}
+#grabpack-hud.hidden { display: none; }
+#interact-prompt {
+  position: fixed; top: calc(50% + 42px); left: 50%; transform: translateX(-50%);
+  z-index: 12; pointer-events: none; padding: 6px 12px; border-radius: 4px;
+  background: rgba(12, 16, 24, 0.88); border: 1px solid #58a6ff;
+  font-family: 'Courier New', monospace; font-size: 12px; letter-spacing: 1px; color: #e6edf3;
+  opacity: 0; transition: opacity 0.1s ease; white-space: nowrap;
+}
+#interact-prompt.visible { opacity: 1; }
+#vhs-crt-hud {
+  position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%);
+  z-index: 13; pointer-events: none; width: min(560px, 88vw); padding: 10px 16px;
+  border-radius: 5px; border: 1px solid #3fb950;
+  background: repeating-linear-gradient(0deg, rgba(10, 18, 14, 0.92) 0px, rgba(10, 18, 14, 0.92) 2px, rgba(20, 36, 26, 0.92) 3px);
+  font-family: 'Courier New', monospace; color: #d8ffe2;
+  opacity: 0; transition: opacity 0.18s ease;
+}
+#vhs-crt-hud.visible { opacity: 1; }
+.vhs-title { font-size: 11px; letter-spacing: 1.5px; color: #56d364; margin-bottom: 4px; }
+.vhs-subtitle { font-size: 13px; line-height: 1.4; min-height: 18px; }
+.vhs-bar { margin-top: 8px; height: 3px; background: rgba(255, 255, 255, 0.16); border-radius: 2px; overflow: hidden; }
+.vhs-bar-fill { height: 100%; width: 0%; background: #3fb950; transition: width 0.08s linear; }
 `;
 
 const STATE_LABELS: Record<GrabPackState, string> = {
@@ -124,6 +158,14 @@ export class HudController {
   private readonly scanContainer: HTMLDivElement;
   private readonly scanRingFill: SVGCircleElement;
   private readonly scanLabelEl: HTMLSpanElement;
+  private readonly autoSaveEl: HTMLDivElement;
+  private readonly autoSaveTextEl: HTMLSpanElement;
+  private readonly interactPromptEl: HTMLDivElement;
+  private readonly vhsOverlayEl: HTMLDivElement;
+  private readonly vhsTitleEl: HTMLDivElement;
+  private readonly vhsSubEl: HTMLDivElement;
+  private readonly vhsFillEl: HTMLDivElement;
+  private autoSaveTimer: number | null = null;
   private readonly crosshair: HTMLElement | null;
 
   constructor() {
@@ -157,12 +199,34 @@ export class HudController {
       <span class="scan-ring-label">SCANNING 0%</span>
     `;
 
+    this.autoSaveEl = document.createElement('div');
+    this.autoSaveEl.id = 'autosave-hud';
+    this.autoSaveEl.innerHTML = `<span class="autosave-dot"></span><span class="autosave-text">CHECKPOINT SAVED</span>`;
+
+    this.interactPromptEl = document.createElement('div');
+    this.interactPromptEl.id = 'interact-prompt';
+
+    this.vhsOverlayEl = document.createElement('div');
+    this.vhsOverlayEl.id = 'vhs-crt-hud';
+    this.vhsOverlayEl.innerHTML = `
+      <div class="vhs-title"></div>
+      <div class="vhs-subtitle"></div>
+      <div class="vhs-bar"><div class="vhs-bar-fill"></div></div>
+    `;
+
     const overlay = document.getElementById('hud-overlay') ?? document.body;
     overlay.appendChild(this.container);
     overlay.appendChild(this.scanContainer);
+    overlay.appendChild(this.autoSaveEl);
+    overlay.appendChild(this.interactPromptEl);
+    overlay.appendChild(this.vhsOverlayEl);
     this.statusEl = this.container.querySelector('#grabpack-status') as HTMLSpanElement;
     this.scanRingFill = this.scanContainer.querySelector('.scan-ring-fill') as SVGCircleElement;
     this.scanLabelEl = this.scanContainer.querySelector('.scan-ring-label') as HTMLSpanElement;
+    this.autoSaveTextEl = this.autoSaveEl.querySelector('.autosave-text') as HTMLSpanElement;
+    this.vhsTitleEl = this.vhsOverlayEl.querySelector('.vhs-title') as HTMLDivElement;
+    this.vhsSubEl = this.vhsOverlayEl.querySelector('.vhs-subtitle') as HTMLDivElement;
+    this.vhsFillEl = this.vhsOverlayEl.querySelector('.vhs-bar-fill') as HTMLDivElement;
   }
 
   public update(
@@ -201,9 +265,48 @@ export class HudController {
         : `SCANNING ${Math.round(clamped * 100)}%`;
   }
 
+  public showAutoSave(zoneLabel?: string, durationMs = 2600): void {
+    this.autoSaveTextEl.textContent = zoneLabel
+      ? `CHECKPOINT SAVED // ${zoneLabel}`
+      : 'CHECKPOINT SAVED';
+    this.autoSaveEl.classList.add('visible');
+    if (this.autoSaveTimer !== null) {
+      window.clearTimeout(this.autoSaveTimer);
+    }
+    this.autoSaveTimer = window.setTimeout(() => {
+      this.autoSaveEl.classList.remove('visible');
+      this.autoSaveTimer = null;
+    }, durationMs);
+  }
+
+  public setGrabPackEquipped(equipped: boolean): void {
+    this.container.classList.toggle('hidden', !equipped);
+  }
+
+  public setInteractPrompt(text: string | null): void {
+    this.interactPromptEl.textContent = text ?? '';
+    this.interactPromptEl.classList.toggle('visible', Boolean(text));
+  }
+
+  public updateVhsOverlay(title: string | null, subtitle: string | null, progress: number): void {
+    const visible = Boolean(title);
+    this.vhsOverlayEl.classList.toggle('visible', visible);
+    if (!visible) return;
+    this.vhsTitleEl.textContent = title ?? '';
+    this.vhsSubEl.textContent = subtitle ?? '';
+    this.vhsFillEl.style.width = `${Math.round(Math.min(1, Math.max(0, progress)) * 100)}%`;
+  }
+
   public dispose(): void {
+    if (this.autoSaveTimer !== null) {
+      window.clearTimeout(this.autoSaveTimer);
+      this.autoSaveTimer = null;
+    }
     this.container.remove();
     this.scanContainer.remove();
+    this.autoSaveEl.remove();
+    this.interactPromptEl.remove();
+    this.vhsOverlayEl.remove();
     if (this.crosshair) {
       this.crosshair.classList.remove('in-range', 'attached');
     }

@@ -1,7 +1,9 @@
 import * as THREE from 'three';
+import { KeypadColor, KeypadState } from '../mechanics/puzzles';
 import { ScannerState } from '../mechanics/grabpack';
 import { AABB, ZoneId } from '../types/game';
 import { createTileFloorTexture, createWallTexture } from './textures';
+import { buildZone1Extensions } from './zonesEarly';
 
 export const LOBBY_SCANNER_TARGET_ID = 'lobby-blue-scanner';
 export type ShutterDoorState = 'CLOSED' | 'OPENING' | 'OPEN';
@@ -25,12 +27,23 @@ export interface HandprintScannerProp {
   setVisualState: (state: ScannerState, progress: number) => void;
 }
 
+export interface Zone1Extensions {
+  trainColors: readonly KeypadColor[];
+  interactables: THREE.Object3D[];
+  securityDoor: SecurityShutterDoor;
+  setTapeCollected: (color: 'green' | 'blue', collected: boolean) => void;
+  setCrtPlaying: (color: 'green' | 'blue', playing: boolean) => void;
+  setKeypadVisual: (state: KeypadState, enteredCount: number) => void;
+  setGrabPackPickedUp: (pickedUp: boolean) => void;
+}
+
 export interface WorldRoom {
   group: THREE.Group;
   colliders: AABB[];
   scanner: HandprintScannerProp;
   shutterDoor: SecurityShutterDoor;
   zoneTriggers: ZoneTrigger[];
+  zone1: Zone1Extensions;
 }
 
 export class SecurityShutterDoor {
@@ -64,6 +77,20 @@ export class SecurityShutterDoor {
     this.state = 'OPENING';
     this.onEvent?.('opening');
     return true;
+  }
+
+  public reset(): void {
+    this.state = 'CLOSED';
+    this.openProgress = 0;
+    this.collider.minX = this.closedCollider.minX;
+    this.collider.maxX = this.closedCollider.maxX;
+    this.collider.minY = this.closedCollider.minY;
+    this.collider.maxY = this.closedCollider.maxY;
+    this.collider.minZ = this.closedCollider.minZ;
+    this.collider.maxZ = this.closedCollider.maxZ;
+    if (this.mesh) {
+      this.mesh.position.y = this.closedY;
+    }
   }
 
   public update(dt: number): void {
@@ -131,8 +158,14 @@ export function buildLobbyRoom(
     [[5.1, 4, 0.4], [3.65, 2, -6], wallMat],
     [[2.2, 1.2, 0.4], [0, 3.4, -6], wallMat],
     [[12.4, 4, 0.4], [0, 2, 6], wallMat],
-    [[0.4, 4, 12.4], [-6, 2, 0], wallMat],
-    [[0.4, 4, 12.4], [6, 2, 0], wallMat],
+    // West wall with open archway into Gift Shop (z: -1.1..1.1, y: 0..2.8)
+    [[0.4, 4, 5.1], [-6, 2, -3.65], wallMat],
+    [[0.4, 4, 5.1], [-6, 2, 3.65], wallMat],
+    [[0.4, 1.2, 2.2], [-6, 3.4, 0], wallMat],
+    // East wall with Security Room doorway (z: -1.1..1.1, y: 0..2.8)
+    [[0.4, 4, 5.1], [6, 2, -3.65], wallMat],
+    [[0.4, 4, 5.1], [6, 2, 3.65], wallMat],
+    [[0.4, 1.2, 2.2], [6, 3.4, 0], wallMat],
     [[3.6, 1.1, 1.2], [0, 0.55, -2.2], deskMat],
     // Corridor to Zone 2 (z: -6..-12, x: -1.6..1.6)
     [[3.2, 0.2, 6], [0, -0.1, -9], floorMat, false],
@@ -171,13 +204,43 @@ export function buildLobbyRoom(
   const scanner = buildHandprintScanner(LOBBY_SCANNER_TARGET_ID, [1.65, 1.5, -5.76]);
   group.add(scanner.group);
 
+  const zone1Parts = buildZone1Extensions(group, colliders, {
+    floorMat,
+    wallMat,
+    ceilingMat,
+    deskMat,
+    metalMat,
+  });
+  const securityDoor = new SecurityShutterDoor(zone1Parts.securityDoorCollider, {
+    openDuration: 1.5,
+    openHeight: 2.8,
+    mesh: zone1Parts.securityDoorMesh,
+    onEvent: onShutterEvent,
+  });
+  colliders.push(securityDoor.collider);
+
   const zoneTriggers: ZoneTrigger[] = [
-    { zone: 'zone1_lobby', bounds: { minX: -6, maxX: 6, minY: 0, maxY: 4, minZ: -6, maxZ: 6 } },
+    { zone: 'zone1_lobby', bounds: { minX: -14, maxX: 13, minY: 0, maxY: 4, minZ: -6, maxZ: 6 } },
     { zone: 'zone2_rotunda', bounds: { minX: -7, maxX: 7, minY: 0, maxY: 5, minZ: -26, maxZ: -12 } },
   ];
 
   scene.add(group);
-  return { group, colliders, scanner, shutterDoor, zoneTriggers };
+  return {
+    group,
+    colliders,
+    scanner,
+    shutterDoor,
+    zoneTriggers,
+    zone1: {
+      trainColors: zone1Parts.trainColors,
+      interactables: zone1Parts.interactables,
+      securityDoor,
+      setTapeCollected: zone1Parts.setTapeCollected,
+      setCrtPlaying: zone1Parts.setCrtPlaying,
+      setKeypadVisual: zone1Parts.setKeypadVisual,
+      setGrabPackPickedUp: zone1Parts.setGrabPackPickedUp,
+    },
+  };
 }
 
 function buildHandprintScanner(targetId: string, pos: [number, number, number]): HandprintScannerProp {
