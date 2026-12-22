@@ -1,6 +1,20 @@
 import * as THREE from 'three';
 import { KeypadColor, KeypadState, SECURITY_KEYPAD_CODE } from '../mechanics/puzzles';
+import { createPatchesRig, PatchesRig } from '../monster/patchesModel';
 import { AABB } from '../types/game';
+
+export const ROTUNDA_GATE_SCANNER_ID = 'rotunda-gate-scanner';
+export const ROTUNDA_POWER_KEY_ID = 'rotunda-power-key';
+
+export type GateScannerVisualState = 'IDLE' | 'BLACKOUT' | 'POWERED';
+
+export interface Zone2RotundaParts {
+  patchesRig: PatchesRig;
+  gateScannerId: string;
+  powerKeyId: string;
+  setBlackout: (active: boolean) => void;
+  setGateScannerVisual: (state: GateScannerVisualState) => void;
+}
 
 export interface Zone1Materials {
   floorMat: THREE.Material;
@@ -312,5 +326,100 @@ export function buildZone1Extensions(
     setGrabPackPickedUp: (pickedUp) => {
       grabPackPickup.visible = !pickedUp;
     },
+  };
+}
+
+export function buildZone2Rotunda(
+  group: THREE.Group,
+  colliders: AABB[],
+  metalMat: THREE.Material,
+  rotundaLight: THREE.PointLight
+): Zone2RotundaParts {
+  const patchesRig = createPatchesRig();
+  patchesRig.root.position.set(0, 0.8, -19);
+  group.add(patchesRig.root);
+
+  // Main locked corridor gate on the north Rotunda wall (z = -25.75)
+  const gateFrameMat = new THREE.MeshStandardMaterial({ color: 0x20252e, metalness: 0.7, roughness: 0.4 });
+  addBox(group, colliders, [2.8, 0.25, 0.24], [0, 2.95, -25.72], gateFrameMat, false);
+  addBox(group, colliders, [0.22, 3.0, 0.24], [-1.3, 1.5, -25.72], gateFrameMat, false);
+  addBox(group, colliders, [0.22, 3.0, 0.24], [1.3, 1.5, -25.72], gateFrameMat, false);
+  for (let i = -2; i <= 2; i++) {
+    addBox(group, colliders, [0.09, 2.8, 0.12], [i * 0.45, 1.45, -25.72], metalMat, false);
+  }
+
+  // Blue Hand scanner next to the locked main gate (triggers facility blackout)
+  const scannerGroup = new THREE.Group();
+  scannerGroup.name = ROTUNDA_GATE_SCANNER_ID;
+  scannerGroup.position.set(1.9, 1.5, -25.72);
+  const housingMat = new THREE.MeshStandardMaterial({ color: 0x222730, roughness: 0.45, metalness: 0.65 });
+  const screenMat = new THREE.MeshStandardMaterial({
+    color: 0x0b1a2e,
+    emissive: 0x0d366b,
+    emissiveIntensity: 0.6,
+    roughness: 0.25,
+  });
+  const printMat = new THREE.MeshStandardMaterial({
+    color: 0x2f81f7,
+    emissive: 0x2f81f7,
+    emissiveIntensity: 0.95,
+    roughness: 0.3,
+  });
+  const addScannerPart = (geo: THREE.BufferGeometry, mat: THREE.Material, pos: [number, number, number]): void => {
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.name = ROTUNDA_GATE_SCANNER_ID;
+    mesh.position.set(...pos);
+    scannerGroup.add(mesh);
+  };
+  addScannerPart(new THREE.BoxGeometry(0.46, 0.62, 0.08), housingMat, [0, 0, 0]);
+  addScannerPart(new THREE.BoxGeometry(0.36, 0.44, 0.02), screenMat, [0, -0.04, 0.045]);
+  addScannerPart(new THREE.BoxGeometry(0.18, 0.22, 0.02), printMat, [0, -0.04, 0.058]);
+  group.add(scannerGroup);
+
+  // Emergency red blackout beacon & eerie highlight on Patches' raised paw/key
+  const emergencyLight = new THREE.PointLight(0xd92626, 0, 18, 1.5);
+  emergencyLight.position.set(0, 4.4, -24.2);
+  group.add(emergencyLight);
+
+  const keyRimLight = new THREE.PointLight(0xffb84d, 0, 7, 1.6);
+  keyRimLight.position.set(0.85, 3.3, -17.4);
+  group.add(keyRimLight);
+
+  const setBlackout = (active: boolean): void => {
+    rotundaLight.intensity = active ? 0.08 : 2.2;
+    emergencyLight.intensity = active ? 1.45 : 0;
+    keyRimLight.intensity = active ? 1.25 : 0;
+  };
+
+  const setGateScannerVisual = (state: GateScannerVisualState): void => {
+    if (state === 'BLACKOUT') {
+      printMat.color.setHex(0x5c1a1a);
+      printMat.emissive.setHex(0x8f1d1d);
+      printMat.emissiveIntensity = 0.25;
+      screenMat.emissive.setHex(0x2a0808);
+      screenMat.emissiveIntensity = 0.2;
+      return;
+    }
+    if (state === 'POWERED') {
+      printMat.color.setHex(0x3fb950);
+      printMat.emissive.setHex(0x3fb950);
+      printMat.emissiveIntensity = 1.4;
+      screenMat.emissive.setHex(0x134e24);
+      screenMat.emissiveIntensity = 0.9;
+      return;
+    }
+    printMat.color.setHex(0x2f81f7);
+    printMat.emissive.setHex(0x2f81f7);
+    printMat.emissiveIntensity = 0.95;
+    screenMat.emissive.setHex(0x0d366b);
+    screenMat.emissiveIntensity = 0.6;
+  };
+
+  return {
+    patchesRig,
+    gateScannerId: ROTUNDA_GATE_SCANNER_ID,
+    powerKeyId: ROTUNDA_POWER_KEY_ID,
+    setBlackout,
+    setGateScannerVisual,
   };
 }

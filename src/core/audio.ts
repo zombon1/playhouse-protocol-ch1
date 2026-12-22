@@ -240,6 +240,65 @@ export class AudioEngine {
     this.playNoiseBurst(ctx, now, 0.16, 440, 0.24);
   }
 
+  public playPowerOutage(): void {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return;
+
+    const now = ctx.currentTime;
+
+    // Heavy breaker trip clunk
+    const clunk = ctx.createOscillator();
+    const clunkGain = ctx.createGain();
+    clunk.type = 'sine';
+    clunk.frequency.setValueAtTime(125, now);
+    clunk.frequency.exponentialRampToValueAtTime(28, now + 0.18);
+    clunkGain.gain.setValueAtTime(0.45, now);
+    clunkGain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+    clunk.connect(clunkGain).connect(this.masterGain);
+    clunk.start(now);
+    clunk.stop(now + 0.24);
+
+    // Descending facility transformer power-down hum
+    const hum = ctx.createOscillator();
+    const lp = ctx.createBiquadFilter();
+    const humGain = ctx.createGain();
+    hum.type = 'sawtooth';
+    hum.frequency.setValueAtTime(170, now + 0.04);
+    hum.frequency.exponentialRampToValueAtTime(26, now + 1.35);
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(340, now + 0.04);
+    lp.frequency.exponentialRampToValueAtTime(80, now + 1.35);
+    humGain.gain.setValueAtTime(0.001, now);
+    humGain.gain.linearRampToValueAtTime(0.28, now + 0.08);
+    humGain.gain.exponentialRampToValueAtTime(0.001, now + 1.4);
+    hum.connect(lp).connect(humGain).connect(this.masterGain);
+    hum.start(now);
+    hum.stop(now + 1.42);
+
+    this.playNoiseBurst(ctx, now, 0.22, 1900, 0.18);
+  }
+
+  public playKeyYank(): void {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return;
+
+    const now = ctx.currentTime;
+    const freqs = [1318.5, 1760, 2349.3];
+    freqs.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const start = now + idx * 0.055;
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.linearRampToValueAtTime(0.2, start + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.24);
+      osc.connect(gain).connect(this.masterGain as GainNode);
+      osc.start(start);
+      osc.stop(start + 0.26);
+    });
+  }
+
   public dispose(): void {
     this.stopScanTone();
     if (this.ctx) {

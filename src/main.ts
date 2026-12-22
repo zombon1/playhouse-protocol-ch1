@@ -16,6 +16,7 @@ import {
   VhsPlayerController,
   VhsVoiceSynth,
 } from './mechanics/vhsPlayer';
+import { PatchesAnimator, RotundaMonsterController } from './monster/patchesAnimator';
 import { SettingsStore } from './state/settings';
 import { GameStateStore } from './state/store';
 import { SaveData } from './types/game';
@@ -89,6 +90,25 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
   const grabPackRig = new GrabPackRig(gameRenderer.scene);
   grabPackRig.setVisible(false);
 
+  const patchesAnimator = new PatchesAnimator(lobby.zone2.patchesRig);
+  const rotundaMonster = new RotundaMonsterController((event) => {
+    if (event === 'blackout') {
+      audio.playPowerOutage();
+      gameStore.setFlag('rotundaBlackout', true);
+      if (statusBadge) {
+        statusBadge.textContent = 'POWER OUTAGE // CHECK THE STATUE PAW FOR THE POWER ROOM KEY';
+      }
+    } else if (event === 'key_collected') {
+      audio.playKeyYank();
+      gameStore.setFlag('powerKeyCollected', true);
+      if (statusBadge) {
+        statusBadge.textContent = 'POWER ROOM KEY ACQUIRED // RESTORE FACILITY POWER';
+      }
+    } else if (event === 'power_restored') {
+      gameStore.setFlag('powerRestored', true);
+    }
+  });
+
   const grabPack = new GrabPack({}, (event) => {
     switch (event) {
       case 'launch':
@@ -96,6 +116,15 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
         break;
       case 'attach':
         audio.playGrabPackAttach();
+        if (grabPack.attachedTargetId === lobby.zone2.gateScannerId) {
+          if (rotundaMonster.triggerGateBlackout(player.currentZone)) {
+            grabPack.retract();
+          }
+        } else if (grabPack.attachedTargetId === lobby.zone2.powerKeyId) {
+          if (rotundaMonster.collectPowerKey()) {
+            grabPack.retract();
+          }
+        }
         break;
       case 'retract':
         audio.playGrabPackRetract();
@@ -201,6 +230,11 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
     lobby.zone1.setTapeCollected('green', vhsPlayer.hasTape(GREEN_VHS_TAPE.id));
     lobby.zone1.setTapeCollected('blue', vhsPlayer.hasTape(BLUE_VHS_TAPE.id));
     lobby.zone1.setGrabPackPickedUp(grabPackEquipped);
+    if (freshZone1) {
+      rotundaMonster.reset();
+    } else {
+      rotundaMonster.syncFromFlags(save.flags);
+    }
 
     if (statusBadge) {
       statusBadge.textContent = `${cp.label} // WASD: MOVE | E: INTERACT | LMB: BLUE HAND | ESC: PAUSE`;
@@ -364,6 +398,11 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
     }
     grabPackRig.setVisible(grabPackEquipped);
     grabPackRig.sync(grabPack, anchor, gameRenderer.camera);
+    patchesAnimator.update(menu.isPlaying() ? dt : 0, rotundaMonster.state, rotundaMonster.powerKeyCollected);
+    lobby.zone2.setBlackout(rotundaMonster.blackoutActive);
+    lobby.zone2.setGateScannerVisual(
+      rotundaMonster.powerRestored ? 'POWERED' : rotundaMonster.blackoutActive ? 'BLACKOUT' : 'IDLE'
+    );
     lobby.scanner.setVisualState(scanner.state, scanner.progress);
     audio.updateScanTone(menu.isPlaying() && scanner.state === 'SCANNING', scanner.progress);
 

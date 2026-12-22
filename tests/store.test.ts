@@ -5,6 +5,11 @@ import {
   SAVE_STORAGE_KEY,
   ZONE_CHECKPOINTS,
 } from '../src/state/store';
+import {
+  PatchesAnimator,
+  RotundaMonsterController,
+} from '../src/monster/patchesAnimator';
+import { createPatchesRig } from '../src/monster/patchesModel';
 
 function createMemoryStorage(initial: Record<string, string> = {}): Storage {
   const data = new Map<string, string>(Object.entries(initial));
@@ -191,5 +196,119 @@ describe('GameStateStore (Slice 7: Checkpoint Save & Auto-Save)', () => {
 
     expect(store.getFlag('doorOpen')).toBe(true);
     expect(store.get().collectedTapes).toEqual(['tape1']);
+  });
+});
+
+describe('Patches Monster & Zone 2 Rotunda Blackout (Slice 9)', () => {
+  it('starts in STATUE state with no blackout and key hidden', () => {
+    const controller = new RotundaMonsterController();
+
+    expect(controller.state).toBe('STATUE');
+    expect(controller.blackoutActive).toBe(false);
+    expect(controller.powerKeyCollected).toBe(false);
+    expect(controller.powerRestored).toBe(false);
+    expect(controller.collectPowerKey()).toBe(false);
+  });
+
+  it('triggers Zone 2 blackout when scanning the main gate and transitions STATUE -> KEY_DANGLING', () => {
+    const onEvent = vi.fn();
+    const controller = new RotundaMonsterController(onEvent);
+
+    // Gate scan outside Zone 2 (or with wrong target) should not trigger blackout
+    expect(controller.triggerGateBlackout('zone1_lobby')).toBe(false);
+    expect(controller.state).toBe('STATUE');
+    expect(controller.blackoutActive).toBe(false);
+
+    // Gate scan in Zone 2 triggers blackout and raises Patches' paw with the Power Room key
+    expect(controller.triggerGateBlackout('zone2_rotunda')).toBe(true);
+    expect(controller.state).toBe('KEY_DANGLING');
+    expect(controller.blackoutActive).toBe(true);
+    expect(onEvent).toHaveBeenCalledWith('blackout');
+
+    // Re-scanning the gate during blackout is a no-op
+    expect(controller.triggerGateBlackout('zone2_rotunda')).toBe(false);
+
+    // Player can yank the Power Room key from Patches' raised paw once
+    expect(controller.collectPowerKey()).toBe(true);
+    expect(controller.powerKeyCollected).toBe(true);
+    expect(onEvent).toHaveBeenCalledWith('key_collected');
+    expect(controller.collectPowerKey()).toBe(false);
+  });
+
+  it('transitions Patches to VANISHED and clears blackout once facility power is restored', () => {
+    const onEvent = vi.fn();
+    const controller = new RotundaMonsterController(onEvent);
+
+    controller.triggerGateBlackout('zone2_rotunda');
+    controller.collectPowerKey();
+
+    expect(controller.restorePower()).toBe(true);
+    expect(controller.powerRestored).toBe(true);
+    expect(controller.blackoutActive).toBe(false);
+    expect(controller.state).toBe('VANISHED');
+    expect(onEvent).toHaveBeenCalledWith('power_restored');
+    expect(onEvent).toHaveBeenCalledWith('vanished');
+
+    // Restoring power again or re-scanning the gate cannot re-trigger blackout
+    expect(controller.restorePower()).toBe(false);
+    expect(controller.triggerGateBlackout('zone2_rotunda')).toBe(false);
+    expect(controller.state).toBe('VANISHED');
+  });
+
+  it('persists and restores Zone 2 blackout, key, and vanished monster state via GameStateStore flags', () => {
+    const storage = createMemoryStorage();
+    const store = new GameStateStore(storage);
+    store.transitionZone('zone2_rotunda');
+
+    const controller = new RotundaMonsterController();
+    controller.triggerGateBlackout('zone2_rotunda');
+    store.setFlag('rotundaBlackout', true);
+    controller.collectPowerKey();
+    store.setFlag('powerKeyCollected', true);
+
+    // Reload from store: should resume in KEY_DANGLING with blackout active and key collected
+    const reloadedStore = new GameStateStore(storage);
+    const restoredController = new RotundaMonsterController();
+    restoredController.syncFromFlags(reloadedStore.get().flags);
+    expect(restoredController.state).toBe('KEY_DANGLING');
+    expect(restoredController.blackoutActive).toBe(true);
+    expect(restoredController.powerKeyCollected).toBe(true);
+
+    // Restore power and reload: Patches should be VANISHED and lights restored
+    reloadedStore.setFlag('powerRestored', true);
+    const afterPowerController = new RotundaMonsterController();
+    afterPowerController.syncFromFlags(reloadedStore.get().flags);
+    expect(afterPowerController.state).toBe('VANISHED');
+    expect(afterPowerController.blackoutActive).toBe(false);
+    expect(afterPowerController.powerRestored).toBe(true);
+  });
+
+  it('builds articulated Patches 3D rig and animates STATUE, KEY_DANGLING, and VANISHED poses', () => {
+    const rig = createPatchesRig();
+    const animator = new PatchesAnimator(rig);
+
+    expect(rig.root.name).toBe('patches-monster');
+    expect(rig.powerKeyMesh.name).toBe('rotunda-power-key');
+
+    // STATUE: visible on pedestal, key hidden
+    animator.update(0.5, 'STATUE', false);
+    expect(rig.root.visible).toBe(true);
+    expect(rig.powerKeyMesh.visible).toBe(false);
+    const statueArmX = rig.rightArm.shoulder.rotation.x;
+
+    // KEY_DANGLING: visible, right arm raised to dangle key, key visible until collected
+    animator.update(0.5, 'KEY_DANGLING', false);
+    expect(rig.root.visible).toBe(true);
+    expect(rig.powerKeyMesh.visible).toBe(true);
+    expect(rig.rightArm.shoulder.rotation.x).not.toBe(statueArmX);
+
+    // Key hides once collected while still in KEY_DANGLING
+    animator.update(0.25, 'KEY_DANGLING', true);
+    expect(rig.powerKeyMesh.visible).toBe(false);
+
+    // VANISHED: monster disappears from the Rotunda pedestal
+    animator.update(0.25, 'VANISHED', true);
+    expect(rig.root.visible).toBe(false);
+    expect(rig.powerKeyMesh.visible).toBe(false);
   });
 });

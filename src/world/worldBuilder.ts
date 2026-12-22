@@ -3,7 +3,7 @@ import { KeypadColor, KeypadState } from '../mechanics/puzzles';
 import { ScannerState } from '../mechanics/grabpack';
 import { AABB, ZoneId } from '../types/game';
 import { createTileFloorTexture, createWallTexture } from './textures';
-import { buildZone1Extensions } from './zonesEarly';
+import { buildZone1Extensions, buildZone2Rotunda, Zone2RotundaParts } from './zonesEarly';
 
 export const LOBBY_SCANNER_TARGET_ID = 'lobby-blue-scanner';
 export type ShutterDoorState = 'CLOSED' | 'OPENING' | 'OPEN';
@@ -44,6 +44,7 @@ export interface WorldRoom {
   shutterDoor: SecurityShutterDoor;
   zoneTriggers: ZoneTrigger[];
   zone1: Zone1Extensions;
+  zone2: Zone2RotundaParts;
 }
 
 export class SecurityShutterDoor {
@@ -219,6 +220,8 @@ export function buildLobbyRoom(
   });
   colliders.push(securityDoor.collider);
 
+  const zone2 = buildZone2Rotunda(group, colliders, metalMat, rotundaLight);
+
   const zoneTriggers: ZoneTrigger[] = [
     { zone: 'zone1_lobby', bounds: { minX: -14, maxX: 13, minY: 0, maxY: 4, minZ: -6, maxZ: 6 } },
     { zone: 'zone2_rotunda', bounds: { minX: -7, maxX: 7, minY: 0, maxY: 5, minZ: -26, maxZ: -12 } },
@@ -240,6 +243,7 @@ export function buildLobbyRoom(
       setKeypadVisual: zone1Parts.setKeypadVisual,
       setGrabPackPickedUp: zone1Parts.setGrabPackPickedUp,
     },
+    zone2,
   };
 }
 
