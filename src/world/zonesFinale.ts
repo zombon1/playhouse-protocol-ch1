@@ -33,6 +33,7 @@ export interface Zone6VentChaseParts {
   interactables: THREE.Object3D[];
   setBlastDoorVisual: (id: string, state: BlastDoorState, dentAmount: number, impacting: boolean) => void;
   setNearMissVisual: (id: string, active: boolean, progress: number) => void;
+  setExitBulkheadSealed: (sealed: boolean, time?: number) => void;
   setEmergencyLightsPulse: (time: number, chaseActive: boolean) => void;
   resetVisuals: () => void;
 }
@@ -324,6 +325,50 @@ export function buildZone6VentChase(
   exitLight.position.set(cx, 3.8, chamberMidZ);
   group.add(exitLight);
 
+  // Heavy Emergency Containment Bulkhead with reinforced upper viewing bars at vent exit (z = exitZ)
+  const exitBulkhead = new THREE.Group();
+  exitBulkhead.position.set(cx, 3.95, exitZ);
+  const lowerPlate = new THREE.Mesh(new THREE.BoxGeometry(3.0, 1.25, 0.2), industrialMat);
+  lowerPlate.position.y = -0.7;
+  const lowerHazard = new THREE.Mesh(new THREE.BoxGeometry(3.02, 0.2, 0.22), hazardMat);
+  lowerHazard.position.y = -1.22;
+  const topFrame = new THREE.Mesh(new THREE.BoxGeometry(3.02, 0.22, 0.22), hazardMat);
+  topFrame.position.y = 1.22;
+  exitBulkhead.add(lowerPlate, lowerHazard, topFrame);
+  for (let i = -2; i <= 2; i++) {
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 1.35, 8), industrialMat);
+    bar.position.set(i * 0.56, 0.55, 0);
+    exitBulkhead.add(bar);
+  }
+  group.add(exitBulkhead);
+
+  const bulkheadSparks = new THREE.Group();
+  bulkheadSparks.position.set(cx, 1.45, exitZ - 0.16);
+  const bSparkMat = new THREE.MeshBasicMaterial({ color: 0xffb347 });
+  for (let i = 0; i < 6; i++) {
+    const s = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.22), bSparkMat);
+    const angle = (i / 6) * Math.PI * 2;
+    s.position.set(Math.cos(angle) * 0.55, Math.sin(angle) * 0.45, 0);
+    s.rotation.z = angle;
+    bulkheadSparks.add(s);
+  }
+  bulkheadSparks.visible = false;
+  group.add(bulkheadSparks);
+
+  const bulkheadLight = new THREE.PointLight(0xff4422, 0, 9, 1.6);
+  bulkheadLight.position.set(cx, 1.85, exitZ + 0.7);
+  group.add(bulkheadLight);
+
+  const exitBulkheadCollider: AABB = {
+    minX: VENT_LEFT_X,
+    maxX: VENT_RIGHT_X,
+    minY: 2.8,
+    maxY: 5.5,
+    minZ: exitZ - 0.15,
+    maxZ: exitZ + 0.15,
+  };
+  colliders.push(exitBulkheadCollider);
+
   // Single articulated Patches rig used for Zone 5 ambush, Zone 6 pursuit, and face-eating jumpscare
   const chasePatchesRig = createPatchesRig();
   chasePatchesRig.root.scale.setScalar(0.72);
@@ -380,9 +425,21 @@ export function buildZone6VentChase(
     nm.light.intensity = active ? 3.2 * (1 - progress) : 0;
   };
 
+  const setExitBulkheadSealed = (sealed: boolean, time = 0): void => {
+    const slamBeat = sealed ? Math.max(0, Math.sin(time * 2.8)) : 0;
+    const isSlamming = sealed && slamBeat > 0.88;
+    const shake = isSlamming ? Math.sin(time * 65) * 0.05 : 0;
+    exitBulkhead.position.set(cx + shake * 0.5, sealed ? 1.35 : 3.95, exitZ + shake);
+    exitBulkheadCollider.minY = sealed ? 0 : 2.8;
+    exitBulkheadCollider.maxY = sealed ? 2.7 : 5.5;
+    bulkheadSparks.visible = isSlamming;
+    bulkheadLight.intensity = sealed ? 1.8 + slamBeat * 2.2 : 0;
+  };
+
   const resetVisuals = (): void => {
     for (const id of blastDoors.keys()) setBlastDoorVisual(id, 'OPEN', 0, false);
     for (const id of nearMisses.keys()) setNearMissVisual(id, false, 0);
+    setExitBulkheadSealed(false, 0);
     chasePatchesRig.root.visible = false;
     jumpscareLight.intensity = 0;
   };
@@ -393,6 +450,7 @@ export function buildZone6VentChase(
     interactables,
     setBlastDoorVisual,
     setNearMissVisual,
+    setExitBulkheadSealed,
     setEmergencyLightsPulse: (time, chaseActive) => {
       emergencyLights.forEach((l, i) => {
         l.intensity = chaseActive ? 1.1 + Math.abs(Math.sin(time * 5.2 + i * 0.9)) * 1.3 : 1.0;

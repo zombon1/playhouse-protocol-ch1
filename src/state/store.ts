@@ -15,7 +15,7 @@ export const ZONE_CHECKPOINTS: Readonly<Record<ZoneId, ZoneCheckpoint>> = {
   zone3_power: { position: { x: 0, y: 1.7, z: -14.0 }, yaw: 0, label: 'ZONE 3: POWER ROOM' },
   zone4_crane: { position: { x: 0, y: 1.7, z: -29.5 }, yaw: 0, label: 'ZONE 4: CRANE HUB' },
   zone5_assembly: { position: { x: 0, y: 1.7, z: -45.5 }, yaw: 0, label: 'ZONE 5: ASSEMBLY' },
-  zone6_vent_chase: { position: { x: 12.0, y: 1.7, z: -53.0 }, yaw: 0, label: 'ZONE 6: VENTS' },
+  zone6_vent_chase: { position: { x: 0, y: 1.7, z: -59.5 }, yaw: 0, label: 'ZONE 6: VENTS' },
   zone7_ending: { position: { x: 12.0, y: 1.7, z: -127.0 }, yaw: 0, label: 'ZONE 7: PARLOR' },
 };
 

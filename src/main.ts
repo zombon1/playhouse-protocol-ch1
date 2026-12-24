@@ -225,6 +225,7 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
   const chasePatchesAnimator = new PatchesAnimator(lobby.zone6.chasePatchesRig);
   let chaseStepTimer = 0;
   let chaseLightTime = 0;
+  let bulkheadBangTimer = 0;
   const respawnAtZone6Checkpoint = (): void => {
     const cp = gameStore.getCheckpoint('zone6_vent_chase');
     player.position.x = cp.position.x;
@@ -234,14 +235,17 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
     player.pitch = 0;
     player.isCrouching = false;
     player.height = 1.7;
-    player.currentZone = 'zone6_vent_chase';
+    player.currentZone = 'zone5_assembly';
     grabPack.retract();
     rightGrabPack.retract();
+    lobby.zone5.exitGate.reset();
+    lobby.zone5.ventEscapeDoor.reset();
+    zone5Ambush.reset(true);
+    chaseDirector.resetToCheckpoint();
     lobby.zone6.resetVisuals();
     menu.setJumpscareState('hidden');
-    chaseDirector.start();
     if (statusBadge) {
-      statusBadge.textContent = 'ZONE 6: VENTS // SPRINT! SLAM BLAST DOORS WITH GRABPACK!';
+      statusBadge.textContent = 'ZONE 6 CHECKPOINT // PRESS THE GREEN CONVEYOR GATE BUTTON!';
     }
   };
   const chaseDirector = new ChaseDirector(DEFAULT_CHASE_CONFIG, (event) => {
@@ -275,9 +279,11 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
       respawnAtZone6Checkpoint();
     } else if (event.type === 'escaped') {
       gameStore.setFlag('zone6ChaseEscaped', true);
-      audio.playScanComplete();
+      bulkheadBangTimer = 0;
+      audio.playBlastDoorSlam();
+      audio.playDoorImpact();
       if (statusBadge) {
-        statusBadge.textContent = 'VENT CHASE SURVIVED // REACHED CATWALK EXIT';
+        statusBadge.textContent = 'CONTAINMENT BULKHEAD SEALED! PATCHES IS TRAPPED BEHIND THE GRATE!';
       }
     }
   });
@@ -431,6 +437,11 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
     } else if (event === 'toy_placed') {
       gameStore.setFlag('assemblyToyPlaced', true);
       zone5Ambush.unlockButton();
+      if (gameStore.transitionZone('zone6_vent_chase')) {
+        const cp = gameStore.getCheckpoint('zone6_vent_chase');
+        hud.showAutoSave(cp.label);
+        syncMenuSaveState();
+      }
     }
   });
 
@@ -618,7 +629,8 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
     player.pitch = 0;
     player.isCrouching = false;
     player.height = 1.7;
-    player.currentZone = save.currentZone;
+    // Checkpoint 6 spawns in Zone 5 right in front of the unlocked Conveyor Gate button
+    player.currentZone = save.currentZone === 'zone6_vent_chase' ? 'zone5_assembly' : save.currentZone;
     menu.setJumpscareState('hidden');
     grabPack.retract();
     grabPack.clearCableRoute();
@@ -771,28 +783,29 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
       }
       lobby.zone5.exitGate.reset();
       lobby.zone5.ventEscapeDoor.reset();
-      if (reachedZone6) {
+      if (save.currentZone === 'zone7_ending') {
         lobby.zone5.exitGate.open();
         lobby.zone5.exitGate.update(lobby.zone5.exitGate.openDuration);
         lobby.zone5.ventEscapeDoor.open();
         lobby.zone5.ventEscapeDoor.update(lobby.zone5.ventEscapeDoor.openDuration);
         zone5Ambush.complete();
       } else {
-        zone5Ambush.reset(makeAFriend.isToyPlaced());
+        zone5Ambush.reset(makeAFriend.isToyPlaced() || save.currentZone === 'zone6_vent_chase');
       }
 
       lobby.zone6.resetVisuals();
       if (save.currentZone === 'zone7_ending') {
         chaseDirector.complete();
-      } else if (save.currentZone === 'zone6_vent_chase') {
-        chaseDirector.start();
       } else {
         chaseDirector.resetToCheckpoint();
       }
     }
 
-    if (statusBadge && save.currentZone !== 'zone6_vent_chase') {
-      statusBadge.textContent = `${cp.label} // WASD: MOVE | E: INTERACT | LMB: BLUE HAND | ESC: PAUSE`;
+    if (statusBadge) {
+      statusBadge.textContent =
+        save.currentZone === 'zone6_vent_chase'
+          ? 'ZONE 6 CHECKPOINT // PRESS THE GREEN CONVEYOR GATE BUTTON TO START THE CHASE!'
+          : `${cp.label} // WASD: MOVE | E: INTERACT | LMB: BLUE HAND | ESC: PAUSE`;
     }
   };
 
@@ -1078,6 +1091,12 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
           const prox = 1 - Math.min(1, dist / 18);
           audio.playChaseFootstep(prox);
         }
+      } else if (chaseDirector.phase === 'ESCAPED') {
+        bulkheadBangTimer += dt;
+        if (bulkheadBangTimer >= 2.25) {
+          bulkheadBangTimer = 0;
+          audio.playDoorImpact();
+        }
       }
     }
 
@@ -1195,6 +1214,7 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
         lobby.zone6.setNearMissVisual(nmCfg.id, rt.active, rt.progress);
       }
     }
+    lobby.zone6.setExitBulkheadSealed(chaseDirector.phase === 'ESCAPED', chaseLightTime);
     lobby.zone6.setEmergencyLightsPulse(chaseLightTime, chaseDirector.phase === 'ACTIVE');
 
     if (isJumpscare) {
@@ -1251,14 +1271,14 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
           zone5Ambush.monsterPosition.z
         );
         lobby.zone6.chasePatchesRig.root.rotation.set(0, zone5Ambush.monsterYaw, 0);
-      } else if (chaseDirector.phase === 'ACTIVE') {
+      } else if (chaseDirector.phase === 'ACTIVE' || chaseDirector.phase === 'ESCAPED') {
         chasePatchesAnimator.update(
           menu.isPlaying() ? dt : 0,
           chaseDirector.monsterState,
           false,
-          chaseDirector.getMonsterCrouchFactor()
+          chaseDirector.phase === 'ESCAPED' ? 0 : chaseDirector.getMonsterCrouchFactor()
         );
-        // Real Patches stays continuously visible and follows the exact corridor bend & shaft
+        // Real Patches stays continuously visible — chasing in the vent or clawing the sealed exit bulkhead
         const pose = chaseDirector.getMonsterWorldPose();
         lobby.zone6.chasePatchesRig.root.visible = true;
         lobby.zone6.chasePatchesRig.root.position.set(pose.x, 0, pose.z);

@@ -209,8 +209,33 @@ describe('ChaseDirector (Slice 12: Zone 6 Vent Chase)', () => {
 
     director.update(0.1, DEFAULT_CHASE_CONFIG.endProgress);
     expect(director.phase).toBe('ESCAPED');
-    expect(director.monsterState).toBe('VANISHED');
+    // Patches stays alive ramming the sealed exit containment bulkhead instead of vanishing
+    expect(director.monsterState).toBe('DOOR_IMPACT');
     expect(onEvent).toHaveBeenCalledWith({ type: 'escaped' });
+  });
+
+  it('allows escaping safely past Blast Door 2 without slamming it', () => {
+    const events: ChaseEvent[] = [];
+    const director = new ChaseDirector(DEFAULT_CHASE_CONFIG, (e) => events.push(e));
+    director.start();
+
+    const [door1, door2] = DEFAULT_CHASE_CONFIG.blastDoors;
+
+    // Slam Door 1 normally
+    director.update(0.1, door1.progress);
+    expect(director.slamBlastDoor(door1.id)).toBe(true);
+
+    // Cross Door 2 and let its window expire WITHOUT slamming it -> does NOT auto-kill
+    director.update(0.1, door2.progress);
+    director.update(door2.windowDuration + 0.1, door2.progress + 5);
+    expect(director.getBlastDoorState(door2.id)?.state).toBe('MISSED');
+    expect(director.phase).toBe('ACTIVE');
+
+    // Player can still reach endProgress safely and seal the exit containment bulkhead
+    director.update(0.1, DEFAULT_CHASE_CONFIG.endProgress);
+    expect(director.phase).toBe('ESCAPED');
+    expect(director.monsterState).toBe('DOOR_IMPACT');
+    expect(events).toContainEqual({ type: 'escaped' });
   });
 
   it('animates PatchesRig in FERAL_CHASE, DOOR_IMPACT, and jaw-unhinging JUMPSCARE states', () => {
@@ -418,6 +443,7 @@ describe('ChaseDirector (Slice 12: Zone 6 Vent Chase)', () => {
     expect(cpSave.currentZone).toBe('zone6_vent_chase');
     expect(cpSave.hasRightHand).toBe(true);
     expect(cpSave.flags.zone6ChaseEscaped).toBeUndefined();
-    expect(store.getCheckpoint('zone6_vent_chase').position.x).toBe(ZONE6_VENT_CENTER_X);
+    // Checkpoint 6 starts in Zone 5 right in front of the unlocked Conveyor Gate button
+    expect(store.getCheckpoint('zone6_vent_chase').position).toEqual({ x: 0, y: 1.7, z: -59.5 });
   });
 });

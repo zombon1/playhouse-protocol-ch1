@@ -27,6 +27,7 @@ export interface BlastDoorConfig {
   progress: number;
   windowDuration: number;
   monsterDelay: number;
+  fatalOnMiss?: boolean;
 }
 
 export interface NearMissConfig {
@@ -93,8 +94,8 @@ export const DEFAULT_CHASE_CONFIG: ChaseConfig = {
   rubberBandNearGap: 4.5,
   jumpscareDuration: 1.65,
   blastDoors: [
-    { id: BLAST_DOOR_1_ID, progress: 26.0, windowDuration: 3.2, monsterDelay: 3.2 },
-    { id: BLAST_DOOR_2_ID, progress: 61.0, windowDuration: 3.0, monsterDelay: 3.2 },
+    { id: BLAST_DOOR_1_ID, progress: 26.0, windowDuration: 3.2, monsterDelay: 3.2, fatalOnMiss: true },
+    { id: BLAST_DOOR_2_ID, progress: 61.0, windowDuration: 3.0, monsterDelay: 3.2, fatalOnMiss: false },
   ],
   nearMisses: [
     { id: NEAR_MISS_1_ID, progress: 14.0, side: 'left', duration: 1.1 },
@@ -272,13 +273,15 @@ export class ChaseDirector {
     if (this.updateBlastDoorWindows(dt)) return;
     this.updateMonsterPursuit(dt);
 
-    const allDoorsSlammed = this.config.blastDoors.every(
-      (d) => this.doors.get(d.id)?.state === 'SLAMMED'
+    const requiredDoorsSlammed = this.config.blastDoors.every(
+      (d) => d.fatalOnMiss === false || this.doors.get(d.id)?.state === 'SLAMMED'
     );
-    if (this.playerProgress >= this.config.endProgress && allDoorsSlammed) {
+    if (this.playerProgress >= this.config.endProgress && requiredDoorsSlammed) {
       this.phase = 'ESCAPED';
-      this.monsterState = 'VANISHED';
+      this.monsterState = 'DOOR_IMPACT';
+      this.monsterProgress = this.config.endProgress - 0.9;
       this.activeImpactDoorId = null;
+      this.cameraShakeIntensity = Math.max(this.cameraShakeIntensity, 0.75);
       this.onEvent?.({ type: 'escaped' });
       return;
     }
@@ -376,8 +379,10 @@ export class ChaseDirector {
         if (rt.windowRemaining <= 0) {
           rt.state = 'MISSED';
           this.onEvent?.({ type: 'blast_door_missed', id: cfg.id });
-          this.triggerJumpscare('missed_door', cfg.id);
-          return true;
+          if (cfg.fatalOnMiss !== false) {
+            this.triggerJumpscare('missed_door', cfg.id);
+            return true;
+          }
         }
       }
     }
