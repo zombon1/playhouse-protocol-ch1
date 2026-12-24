@@ -97,7 +97,12 @@ export class PatchesAnimator {
     this.rig = rig;
   }
 
-  public update(dt: number, state: MonsterState, keyCollected = false): void {
+  public update(
+    dt: number,
+    state: MonsterState,
+    keyCollected = false,
+    crouchFactor = 0
+  ): void {
     if (dt > 0) {
       this.elapsed += dt;
     }
@@ -111,6 +116,15 @@ export class PatchesAnimator {
     this.rig.root.visible = true;
     const breath = Math.sin(this.elapsed * 1.45);
     const slowSway = Math.sin(this.elapsed * 0.7);
+
+    // Default upright base reset for statue / dangling poses
+    this.rig.hips.position.set(0, 1.75, 0);
+    this.rig.hips.rotation.set(0, 0, 0);
+    this.rig.neck.rotation.set(0, 0, 0);
+    this.rig.leftLeg.hip.rotation.set(0, 0, 0);
+    this.rig.leftLeg.knee.rotation.set(0, 0, 0);
+    this.rig.rightLeg.hip.rotation.set(0, 0, 0);
+    this.rig.rightLeg.knee.rotation.set(0, 0, 0);
 
     // Subtle chest heave & tail sway for uncanny "living statue" feel
     this.rig.torso.position.y = 0.26 + breath * 0.025;
@@ -149,6 +163,87 @@ export class PatchesAnimator {
       this.rig.powerKeyMesh.rotation.z = Math.sin(this.elapsed * 2.4) * 0.16;
 
       this.setEyeGlow(1.35 + Math.sin(this.elapsed * 3.1) * 0.25);
+      return;
+    }
+
+    if (state === 'FERAL_CHASE') {
+      this.rig.powerKeyMesh.visible = false;
+      const c = Math.max(0, Math.min(1, crouchFactor));
+      const lerp = (a: number, b: number): number => a + (b - a) * c;
+      const gallop = Math.sin(this.elapsed * (14.0 + c * 4.0));
+      const gallopAlt = Math.cos(this.elapsed * (14.0 + c * 4.0));
+
+      // Blend seamlessly from quadrupedal gallop into flat belly-crawl/slide under low jammed gates
+      this.rig.hips.position.set(0, lerp(1.02 + Math.abs(gallop) * 0.12, 0.42 + Math.abs(gallop) * 0.04), 0);
+      this.rig.hips.rotation.set(lerp(0.74 + gallop * 0.08, 1.28 + gallop * 0.04), 0, gallopAlt * (0.05 + c * 0.06));
+      this.rig.torso.rotation.x = lerp(0.62 - gallop * 0.07, 0.26);
+      this.rig.neck.rotation.x = lerp(-0.92, -1.32);
+      this.rig.head.rotation.set(lerp(-0.2 + gallop * 0.06, -0.12), gallopAlt * 0.09, 0);
+      this.rig.lowerJaw.rotation.x = 0.42 + Math.abs(gallop) * 0.22;
+      this.rig.leftMandible.rotation.y = -0.14 - Math.abs(gallop) * 0.1;
+      this.rig.rightMandible.rotation.y = 0.14 + Math.abs(gallop) * 0.1;
+
+      this.rig.leftArm.shoulder.rotation.set(lerp(-1.35 + gallop * 0.62, -1.62 + gallop * 0.35), 0, lerp(0.16, 0.46));
+      this.rig.leftArm.elbow.rotation.set(lerp(0.28 + Math.max(0, -gallop) * 0.42, 0.55), 0, 0);
+      this.rig.rightArm.shoulder.rotation.set(lerp(-1.35 - gallop * 0.62, -1.62 - gallop * 0.35), 0, lerp(-0.16, -0.46));
+      this.rig.rightArm.elbow.rotation.set(lerp(0.28 + Math.max(0, gallop) * 0.42, 0.55), 0, 0);
+
+      this.rig.leftLeg.hip.rotation.set(lerp(-0.72 - gallop * 0.55, -0.25 - gallop * 0.3), 0, -c * 0.35);
+      this.rig.leftLeg.knee.rotation.set(lerp(0.62 + Math.max(0, gallop) * 0.38, 0.35), 0, 0);
+      this.rig.rightLeg.hip.rotation.set(lerp(-0.72 + gallop * 0.55, -0.25 + gallop * 0.3), 0, c * 0.35);
+      this.rig.rightLeg.knee.rotation.set(lerp(0.62 + Math.max(0, -gallop) * 0.38, 0.35), 0, 0);
+      this.rig.tail.rotation.y = gallopAlt * 0.38;
+
+      this.setEyeGlow(2.0 + Math.abs(gallop) * 0.35);
+      return;
+    }
+
+    if (state === 'DOOR_IMPACT') {
+      this.rig.powerKeyMesh.visible = false;
+      const slam = Math.sin(this.elapsed * 11.0);
+      const impact = Math.max(0, slam);
+
+      // Violent ramming & slamming forearms into the closed blast door
+      this.rig.hips.position.set(0, 1.38 + impact * 0.12, impact * 0.18);
+      this.rig.hips.rotation.set(0.32 + impact * 0.15, 0, 0);
+      this.rig.torso.rotation.x = 0.26 + impact * 0.18;
+      this.rig.neck.rotation.x = -0.35;
+      this.rig.head.rotation.set(-0.1 + impact * 0.14, Math.sin(this.elapsed * 17) * 0.14, 0);
+      this.rig.lowerJaw.rotation.x = 0.58 + impact * 0.24;
+      this.rig.leftMandible.rotation.y = -0.22 - impact * 0.12;
+      this.rig.rightMandible.rotation.y = 0.22 + impact * 0.12;
+
+      this.rig.leftArm.shoulder.rotation.set(-1.55 - impact * 0.45, 0.15, -0.22);
+      this.rig.leftArm.elbow.rotation.set(-0.35 + impact * 0.25, 0, 0);
+      this.rig.rightArm.shoulder.rotation.set(-1.55 + impact * 0.35, -0.15, 0.22);
+      this.rig.rightArm.elbow.rotation.set(-0.35 - impact * 0.2, 0, 0);
+
+      this.setEyeGlow(2.2 + impact * 0.5);
+      return;
+    }
+
+    if (state === 'JUMPSCARE') {
+      this.rig.powerKeyMesh.visible = false;
+      const thrash = Math.sin(this.elapsed * 38.0);
+      const thrashAlt = Math.cos(this.elapsed * 31.0);
+      const chomp = Math.abs(Math.sin(this.elapsed * 14.0));
+
+      // Predatory head-first bite lunge with unhinging split jaws & outstretched claws
+      this.rig.hips.position.set(thrash * 0.03, 1.5 + thrashAlt * 0.04, 0);
+      this.rig.hips.rotation.set(0.28, 0, thrash * 0.08);
+      this.rig.torso.rotation.x = 0.26 + chomp * 0.08;
+      this.rig.neck.rotation.x = -0.35;
+      this.rig.head.rotation.set(-0.12 + thrash * 0.09, thrashAlt * 0.14, thrash * 0.14);
+      this.rig.lowerJaw.rotation.x = 0.92 + chomp * 0.42;
+      this.rig.leftMandible.rotation.y = -0.44 - chomp * 0.22;
+      this.rig.rightMandible.rotation.y = 0.44 + chomp * 0.22;
+
+      this.rig.leftArm.shoulder.rotation.set(-1.7 + thrash * 0.22, 0.42, -0.45);
+      this.rig.leftArm.elbow.rotation.set(-0.3, 0, 0);
+      this.rig.rightArm.shoulder.rotation.set(-1.7 - thrash * 0.22, -0.42, 0.45);
+      this.rig.rightArm.elbow.rotation.set(-0.3, 0, 0);
+
+      this.setEyeGlow(3.2 + chomp * 0.8);
     }
   }
 

@@ -28,3 +28,15 @@
 - Never delete or weaken tests just to make them pass.
 - Never say "done" unless tests and lint pass.
 Set up CI (lint, type-check and tests on every push to GitHub). This is the guardrail that lives in the repo instead of in one tool. The AI generates it in Phase 4, and you only confirm it shows green.
+
+## Automatické logování (Self-updating rules)
+- Kdykoli v tomto chatu opravíš bug, změníš chování existující mechaniky nebo tě opravím v tom, jak má něco fungovat, na konci úkolu automaticky přidej jednořádkové pravidlo do sekce `## Known Pitfalls / Invariants` níže (nebo do `ARCHITECTURE.md` u architektonických rozhodnutí).
+- Zapiš pouze obecné pravidlo, které zabrání opakování chyby v dalších slicech (ne deníček toho, co se kdy měnilo).
+- Pokud by stejné pravidlo už existovalo, nezapisuj duplicitu, ale uprav stávající řádek.
+
+
+## Known Pitfalls / Invariants
+- Every new gameplay/door/puzzle flag must be registered in `FLAG_ZONE_MAP` (`src/state/store.ts`) and zone-gated abilities (`hasRightHand` unlocked in `zone4_crane`) must be stripped by `loadCheckpoint(zone)` for the owning zone and earlier zones so reloading a checkpoint cannot skip progression.
+- Key props and scripted monster scare set-pieces must reuse full articulated 3D rigs (`createPatchesRig()`, multi-part props — never single untextured primitives) with procedural Canvas textures (`src/world/textures.ts`), sit flush on walls/floors/supports (never floating, overlapping coplanar faces/Z-fighting, or clipping through doors/walls), and check ancestor visibility during recursive interactable raycasts.
+- Zone-entry scripted scares must also fire when `applyCheckpoint()` spawns directly inside that zone (since `updateZone()` only fires on zone transitions), and ephemeral HUD prompts must hide immediately (`display: none`) rather than clearing text during an opacity fade.
+- Never duplicate the primary monster rig (use distinct smaller variants like `createFeralPupRig()` for side-grate near-miss lunges while the primary pursuer stays visible and follows corridor centerlines/bends continuously without teleporting or clipping walls), keep monster postures physically below corridor ceilings and jammed low-clearance gates via crouch/crawl blending, never teleport or block a pursuer behind a blast door once they have already crossed its threshold, and align camera-locked jumpscares to the rig's world-space head/mouth transform with GrabPack hands hidden.

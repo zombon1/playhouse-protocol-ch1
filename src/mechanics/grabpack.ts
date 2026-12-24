@@ -13,6 +13,12 @@ export interface ScannerConfig {
   durationSeconds: number;
 }
 
+export interface DualHandScannerConfig {
+  leftTargetId: string;
+  rightTargetId: string;
+  durationSeconds: number;
+}
+
 export interface GrabPackConfig {
   maxReach: number;
   extendSpeed: number;
@@ -56,6 +62,8 @@ export class GrabPack {
   public cableLength = 0;
   public attachedTargetId: string | null = null;
   public attachedNormal: Vec3 | null = null;
+  public cableWaypoints: Vec3[] = [];
+  public energized = false;
 
   private readonly config: GrabPackConfig;
   private readonly onEvent?: (event: GrabPackEvent) => void;
@@ -100,11 +108,22 @@ export class GrabPack {
     return true;
   }
 
+  public setCableRoute(waypoints: Vec3[], energized: boolean): void {
+    this.cableWaypoints = waypoints.map((p) => ({ x: p.x, y: p.y, z: p.z }));
+    this.energized = energized;
+  }
+
+  public clearCableRoute(): void {
+    this.cableWaypoints = [];
+    this.energized = false;
+  }
+
   public retract(): void {
     if (this.state !== 'ATTACHED' && this.state !== 'EXTENDING') return;
     this.attachedTargetId = null;
     this.attachedNormal = null;
     this.willAttach = false;
+    this.clearCableRoute();
     this.state = 'RETRACTING';
     this.onEvent?.('retract');
   }
@@ -161,6 +180,14 @@ export class GrabPack {
     }
 
     if (this.state === 'ATTACHED') {
+      if (this.cableWaypoints.length >= 2) {
+        let len = 0;
+        for (let i = 1; i < this.cableWaypoints.length; i++) {
+          len += dist(this.cableWaypoints[i - 1], this.cableWaypoints[i]);
+        }
+        this.cableLength = len;
+        return;
+      }
       this.cableLength = dist(anchor, this.handPosition);
       if (this.cableLength > this.maxReach) this.retract();
       return;
@@ -211,7 +238,9 @@ export function raycastGrabTarget(
 export class GrabPackRig {
   private readonly scene: THREE.Scene;
   private readonly handGroup = new THREE.Group();
-  private readonly cableMesh: THREE.Mesh;
+  private readonly cableSegments: THREE.Mesh[] = [];
+  private readonly cableMat: THREE.MeshStandardMaterial;
+  private readonly energizedCableMat: THREE.MeshStandardMaterial;
   private readonly geos: THREE.BufferGeometry[] = [];
   private readonly mats: THREE.Material[] = [];
   private readonly vStart = new THREE.Vector3();
@@ -219,12 +248,27 @@ export class GrabPackRig {
   private readonly vDir = new THREE.Vector3();
   private readonly up = new THREE.Vector3(0, 1, 0);
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Scene, hand: GrabPackHand = 'blue') {
     this.scene = scene;
-    const blue = new THREE.MeshStandardMaterial({ color: 0x2578e5, emissive: 0x0b2a55, roughness: 0.45 });
+    const isRed = hand === 'red';
+    const handMat = new THREE.MeshStandardMaterial({
+      color: isRed ? 0xe53935 : 0x2578e5,
+      emissive: isRed ? 0x551212 : 0x0b2a55,
+      roughness: 0.45,
+    });
     const cuff = new THREE.MeshStandardMaterial({ color: 0x2a313d, roughness: 0.35, metalness: 0.7 });
-    const cable = new THREE.MeshStandardMaterial({ color: 0x1a1f28, emissive: 0x0d223f, roughness: 0.5 });
-    this.mats.push(blue, cuff, cable);
+    this.cableMat = new THREE.MeshStandardMaterial({
+      color: 0x1a1f28,
+      emissive: isRed ? 0x3f1010 : 0x0d223f,
+      roughness: 0.5,
+    });
+    this.energizedCableMat = new THREE.MeshStandardMaterial({
+      color: 0x58d5ff,
+      emissive: 0x22b8ff,
+      emissiveIntensity: 1.5,
+      roughness: 0.25,
+    });
+    this.mats.push(handMat, cuff, this.cableMat, this.energizedCableMat);
 
     const part = (g: THREE.BufferGeometry, m: THREE.Material, p: [number, number, number], rz = 0): void => {
       this.geos.push(g);
@@ -234,28 +278,32 @@ export class GrabPackRig {
       this.handGroup.add(mesh);
     };
 
-    part(new THREE.BoxGeometry(0.14, 0.15, 0.045), blue, [0, 0, 0]);
+    part(new THREE.BoxGeometry(0.14, 0.15, 0.045), handMat, [0, 0, 0]);
     part(new THREE.CylinderGeometry(0.045, 0.055, 0.09, 10), cuff, [0, -0.1, 0.02]);
-    for (let i = 0; i < 4; i++) part(new THREE.BoxGeometry(0.024, 0.09, 0.03), blue, [-0.051 + i * 0.034, 0.11, 0]);
-    part(new THREE.BoxGeometry(0.028, 0.075, 0.03), blue, [0.085, 0.01, 0], -0.55);
+    for (let i = 0; i < 4; i++) part(new THREE.BoxGeometry(0.024, 0.09, 0.03), handMat, [-0.051 + i * 0.034, 0.11, 0]);
+    part(new THREE.BoxGeometry(0.028, 0.075, 0.03), handMat, [isRed ? -0.085 : 0.085, 0.01, 0], isRed ? 0.55 : -0.55);
 
     const cableGeo = new THREE.CylinderGeometry(0.015, 0.015, 1, 8);
     this.geos.push(cableGeo);
-    this.cableMesh = new THREE.Mesh(cableGeo, cable);
-    this.cableMesh.visible = false;
-    this.scene.add(this.handGroup, this.cableMesh);
+    for (let i = 0; i < 6; i++) {
+      const seg = new THREE.Mesh(cableGeo, this.cableMat);
+      seg.visible = false;
+      this.cableSegments.push(seg);
+      this.scene.add(seg);
+    }
+    this.scene.add(this.handGroup);
   }
 
   public setVisible(visible: boolean): void {
     this.handGroup.visible = visible;
     if (!visible) {
-      this.cableMesh.visible = false;
+      for (const seg of this.cableSegments) seg.visible = false;
     }
   }
 
   public sync(grabPack: GrabPack, anchor: Vec3, camera: THREE.Camera): void {
     if (!this.handGroup.visible) {
-      this.cableMesh.visible = false;
+      for (const seg of this.cableSegments) seg.visible = false;
       return;
     }
     this.vStart.set(anchor.x, anchor.y, anchor.z);
@@ -264,7 +312,7 @@ export class GrabPackRig {
 
     if (grabPack.state === 'IDLE') {
       this.handGroup.quaternion.copy(camera.quaternion);
-      this.cableMesh.visible = false;
+      for (const seg of this.cableSegments) seg.visible = false;
       return;
     }
 
@@ -275,18 +323,36 @@ export class GrabPackRig {
       this.handGroup.quaternion.copy(camera.quaternion);
     }
 
-    const len = this.vStart.distanceTo(this.vEnd);
-    this.cableMesh.visible = len > 0.02;
-    if (this.cableMesh.visible) {
-      this.cableMesh.position.copy(this.vStart).lerp(this.vEnd, 0.5);
-      this.cableMesh.scale.set(1, len, 1);
-      this.vDir.subVectors(this.vEnd, this.vStart).normalize();
-      this.cableMesh.quaternion.setFromUnitVectors(this.up, this.vDir);
+    const points: Vec3[] =
+      grabPack.cableWaypoints.length >= 2
+        ? grabPack.cableWaypoints
+        : [anchor, grabPack.handPosition];
+    const activeMat = grabPack.energized ? this.energizedCableMat : this.cableMat;
+
+    for (let i = 0; i < this.cableSegments.length; i++) {
+      const seg = this.cableSegments[i];
+      if (i >= points.length - 1) {
+        seg.visible = false;
+        continue;
+      }
+      const a = points[i];
+      const b = points[i + 1];
+      this.vStart.set(a.x, a.y, a.z);
+      this.vEnd.set(b.x, b.y, b.z);
+      const len = this.vStart.distanceTo(this.vEnd);
+      seg.visible = len > 0.02;
+      if (seg.visible) {
+        seg.material = activeMat;
+        seg.position.copy(this.vStart).lerp(this.vEnd, 0.5);
+        seg.scale.set(1, len, 1);
+        this.vDir.subVectors(this.vEnd, this.vStart).normalize();
+        seg.quaternion.setFromUnitVectors(this.up, this.vDir);
+      }
     }
   }
 
   public dispose(): void {
-    this.scene.remove(this.handGroup, this.cableMesh);
+    this.scene.remove(this.handGroup, ...this.cableSegments);
     for (const g of this.geos) g.dispose();
     for (const m of this.mats) m.dispose();
   }
@@ -339,6 +405,78 @@ export class ScannerController {
       grabPack.attachedTargetId === this.targetId;
 
     if (attached) {
+      if (this.state === 'IDLE') {
+        this.state = 'SCANNING';
+        this.onEvent?.('start');
+      }
+      this.elapsed = Math.min(this.durationSeconds, this.elapsed + Math.max(0, dt));
+      if (this.elapsed >= this.durationSeconds - 1e-6) {
+        this.elapsed = this.durationSeconds;
+        this.state = 'COMPLETED';
+        this.onEvent?.('complete');
+      }
+      return this.state;
+    }
+
+    if (this.state === 'SCANNING' || this.elapsed > 0) {
+      this.elapsed = 0;
+      this.state = 'IDLE';
+      this.onEvent?.('reset');
+    }
+    return this.state;
+  }
+}
+
+export class DualHandScannerController {
+  public readonly leftTargetId: string;
+  public readonly rightTargetId: string;
+  public readonly durationSeconds: number;
+  public state: ScannerState = 'IDLE';
+  public elapsed = 0;
+
+  private readonly onEvent?: (event: ScannerEvent) => void;
+
+  constructor(
+    config: Partial<DualHandScannerConfig> & { leftTargetId: string; rightTargetId: string },
+    onEvent?: (event: ScannerEvent) => void
+  ) {
+    this.leftTargetId = config.leftTargetId;
+    this.rightTargetId = config.rightTargetId;
+    this.durationSeconds = Math.max(0.01, config.durationSeconds ?? 3.0);
+    this.onEvent = onEvent;
+  }
+
+  public get progress(): number {
+    if (this.state === 'COMPLETED') return 1;
+    return Math.min(1, Math.max(0, this.elapsed / this.durationSeconds));
+  }
+
+  public complete(): void {
+    this.elapsed = this.durationSeconds;
+    this.state = 'COMPLETED';
+  }
+
+  public reset(): void {
+    this.elapsed = 0;
+    this.state = 'IDLE';
+  }
+
+  public update(
+    dt: number,
+    leftHand: Pick<GrabPack, 'state' | 'attachedTargetId'>,
+    rightHand: Pick<GrabPack, 'state' | 'attachedTargetId'>,
+    hasRightHand = true
+  ): ScannerState {
+    if (this.state === 'COMPLETED') return 'COMPLETED';
+
+    const leftAttached =
+      leftHand.state === 'ATTACHED' && leftHand.attachedTargetId === this.leftTargetId;
+    const rightAttached =
+      hasRightHand &&
+      rightHand.state === 'ATTACHED' &&
+      rightHand.attachedTargetId === this.rightTargetId;
+
+    if (leftAttached && rightAttached) {
       if (this.state === 'IDLE') {
         this.state = 'SCANNING';
         this.onEvent?.('start');

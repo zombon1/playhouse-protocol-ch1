@@ -140,12 +140,12 @@ function buildArm(furMat: THREE.Material, stitchMat: THREE.Material, side: -1 | 
 function buildLeg(furMat: THREE.Material, stitchMat: THREE.Material, side: -1 | 1): LegRig {
   const hip = new THREE.Group();
   hip.position.set(side * 0.34, 0, 0);
-  hip.add(makePart(new THREE.BoxGeometry(0.32, 0.86, 0.34), furMat, [0, -0.4, 0]));
+  hip.add(makePart(new THREE.BoxGeometry(0.32, 0.84, 0.34), furMat, [0, -0.4, 0]));
 
   const knee = new THREE.Group();
   knee.position.set(0, -0.84, 0);
-  knee.add(makePart(new THREE.BoxGeometry(0.26, 0.84, 0.28), furMat, [0, -0.4, 0]));
-  knee.add(makePart(new THREE.BoxGeometry(0.32, 0.18, 0.48), stitchMat, [0, -0.8, 0.1]));
+  knee.add(makePart(new THREE.BoxGeometry(0.25, 0.72, 0.25), furMat, [0, -0.36, 0]));
+  knee.add(makePart(new THREE.BoxGeometry(0.33, 0.18, 0.46), stitchMat, [0, -0.81, 0.09]));
   hip.add(knee);
 
   return { hip, knee };
@@ -196,7 +196,7 @@ export function createPatchesRig(): PatchesRig {
   ];
 
   const hips = new THREE.Group();
-  hips.position.set(0, 1.72, 0);
+  hips.position.set(0, 1.75, 0);
   hips.add(makePart(new THREE.BoxGeometry(0.88, 0.42, 0.56), furMat, [0, 0.1, 0]));
   root.add(hips);
 
@@ -237,6 +237,14 @@ export function createPatchesRig(): PatchesRig {
   head.add(makePart(new THREE.ConeGeometry(0.14, 0.44, 5), furMat, [0.26, 0.54, 0.0], [0.15, 0, -0.32]));
   head.add(makePart(new THREE.SphereGeometry(0.085, 10, 10), eyeMats[0], [-0.17, 0.27, 0.34]));
   head.add(makePart(new THREE.SphereGeometry(0.072, 10, 10), eyeMats[1], [0.17, 0.26, 0.34]));
+  // Dark crimson inner maw & gums so unhinged jumpscare jaws look genuinely predatory
+  const mawMat = new THREE.MeshStandardMaterial({
+    color: 0x240407,
+    emissive: 0x3b0509,
+    emissiveIntensity: 0.65,
+    roughness: 0.6,
+  });
+  head.add(makePart(new THREE.BoxGeometry(0.36, 0.22, 0.36), mawMat, [0, -0.02, 0.28]));
   buildTeethRow(head, toothMat, -0.04, true);
   neck.add(head);
 
@@ -269,4 +277,73 @@ export function createPatchesRig(): PatchesRig {
     powerKeyMesh,
     eyeMats,
   };
+}
+
+function createFeralPupFurTexture(): THREE.Texture {
+  if (typeof document === 'undefined') return new THREE.Texture();
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return new THREE.Texture();
+
+  // Distinct creepy dark-indigo / pale-bone / bruised-violet patchwork for feral pups
+  const patches = ['#2b2238', '#9ea69c', '#3b2436', '#1e2830', '#706878', '#26382f'];
+  const tile = 64;
+  for (let y = 0; y < 4; y++) {
+    for (let x = 0; x < 4; x++) {
+      ctx.fillStyle = patches[(x * 5 + y * 3) % patches.length];
+      ctx.fillRect(x * tile, y * tile, tile, tile);
+    }
+  }
+  ctx.strokeStyle = '#0c090f';
+  ctx.lineWidth = 2.5;
+  for (let i = 1; i < 4; i++) {
+    const pos = i * tile;
+    for (let s = 4; s < 252; s += 11) {
+      ctx.beginPath();
+      ctx.moveTo(pos - 4, s - 3);
+      ctx.lineTo(pos + 4, s + 3);
+      ctx.moveTo(pos + 4, s - 3);
+      ctx.lineTo(pos - 4, s + 3);
+      ctx.moveTo(s - 3, pos - 4);
+      ctx.lineTo(s + 3, pos + 4);
+      ctx.moveTo(s - 3, pos + 4);
+      ctx.lineTo(s + 3, pos - 4);
+      ctx.stroke();
+    }
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(2, 2);
+  return texture;
+}
+
+export function createFeralPupRig(): PatchesRig {
+  const rig = createPatchesRig();
+  rig.root.name = 'patches-feral-pup';
+  const pupFurMat = new THREE.MeshStandardMaterial({
+    map: createFeralPupFurTexture(),
+    roughness: 0.85,
+    metalness: 0.08,
+  });
+
+  // Swap fur material on body/limbs/head while keeping stitches, teeth, maw & eyes distinct
+  rig.root.traverse((obj) => {
+    if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) {
+      if (obj.material.map) {
+        obj.material = pupFurMat;
+      }
+    }
+  });
+
+  // Distinct glowing acid-green & pale-white feral pup eyes + slightly larger snapping head
+  rig.eyeMats[0].emissive.setHex(0x44ff33);
+  rig.eyeMats[0].emissiveIntensity = 1.6;
+  rig.eyeMats[1].emissive.setHex(0xd8ffe0);
+  rig.eyeMats[1].emissiveIntensity = 1.6;
+  rig.head.scale.setScalar(1.22);
+  rig.powerKeyMesh.visible = false;
+  return rig;
 }

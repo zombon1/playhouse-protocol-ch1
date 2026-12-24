@@ -184,6 +184,65 @@ describe('GameStateStore (Slice 7: Checkpoint Save & Auto-Save)', () => {
     expect(unreached.currentZone).toBe('zone2_rotunda');
   });
 
+  it('strips flags for the target zone and all subsequent zones when loading an earlier checkpoint', () => {
+    const storage = createMemoryStorage();
+    const store = new GameStateStore(storage);
+
+    store.setFlag('securityDoorOpen', true);
+    store.setFlag('grabPackEquipped', true);
+    store.setFlag('lobbyShutterOpen', true);
+    store.transitionZone('zone2_rotunda');
+    store.setFlag('rotundaBlackout', true);
+    store.setFlag('powerKeyCollected', true);
+    store.setFlag('powerDoorOpen', true);
+    store.transitionZone('zone3_power');
+    store.setFlag('zone3VentScareDone', true);
+    store.setFlag('powerRestored', true);
+
+    // Loading Zone 2 checkpoint keeps Zone 1 prerequisites, but resets Zone 2 & Zone 3 flags
+    const zone2Save = store.loadCheckpoint('zone2_rotunda');
+    expect(zone2Save.currentZone).toBe('zone2_rotunda');
+    expect(zone2Save.flags).toEqual({
+      securityDoorOpen: true,
+      grabPackEquipped: true,
+      lobbyShutterOpen: true,
+    });
+
+    // Loading Zone 3 checkpoint keeps Zone 1 & Zone 2 flags, but resets Zone 3 flags
+    const zone3Save = store.loadCheckpoint('zone3_power');
+    expect(zone3Save.currentZone).toBe('zone3_power');
+    expect(zone3Save.flags).toEqual({
+      securityDoorOpen: true,
+      grabPackEquipped: true,
+      lobbyShutterOpen: true,
+      rotundaBlackout: true,
+      powerKeyCollected: true,
+      powerDoorOpen: true,
+    });
+
+    // Loading Zone 1 checkpoint resets all flags
+    const zone1Save = store.loadCheckpoint('zone1_lobby');
+    expect(zone1Save.currentZone).toBe('zone1_lobby');
+    expect(zone1Save.flags).toEqual({});
+
+    // Unlocking Red Hand in Zone 4 and reaching Zone 5: reloading Zone 4 must reset hasRightHand to false
+    store.transitionZone('zone4_crane');
+    store.setFlag('craneLowered', true);
+    store.setFlag('redHandCollected', true);
+    store.unlockHand('right');
+    store.transitionZone('zone5_assembly');
+
+    const zone4Reload = store.loadCheckpoint('zone4_crane');
+    expect(zone4Reload.currentZone).toBe('zone4_crane');
+    expect(zone4Reload.hasRightHand).toBe(false);
+    expect(zone4Reload.flags.redHandCollected).toBeUndefined();
+
+    const zone5Reload = store.loadCheckpoint('zone5_assembly');
+    expect(zone5Reload.currentZone).toBe('zone5_assembly');
+    expect(zone5Reload.hasRightHand).toBe(true);
+    expect(zone5Reload.flags.redHandCollected).toBe(true);
+  });
+
   it('returns defensive copies so external mutations cannot corrupt store state', () => {
     const storage = createMemoryStorage();
     const store = new GameStateStore(storage);

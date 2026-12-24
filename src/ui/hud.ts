@@ -8,7 +8,7 @@ const HUD_CSS = `
 #grabpack-hud {
   position: fixed;
   left: 24px;
-  bottom: 72px;
+  bottom: 122px;
   z-index: 10;
   pointer-events: none;
   display: flex;
@@ -122,14 +122,50 @@ const HUD_CSS = `
   background: #3fb950; box-shadow: 0 0 8px rgba(63, 185, 80, 0.85);
 }
 #grabpack-hud.hidden { display: none; }
+#grabpack-red-hud {
+  position: fixed;
+  left: 24px;
+  bottom: 66px;
+  z-index: 10;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-radius: 5px;
+  background: rgba(14, 18, 26, 0.86);
+  border: 1px solid #782b2b;
+  font-family: 'Courier New', monospace;
+  font-size: 12px;
+  letter-spacing: 1px;
+  color: #ffd6cf;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+#grabpack-red-hud.active {
+  border-color: #ff6b6b;
+  box-shadow: 0 0 14px rgba(255, 107, 107, 0.35);
+}
+#grabpack-red-hud.hidden { display: none; }
+.hand-dot-red {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #e53935;
+  box-shadow: 0 0 8px rgba(229, 57, 53, 0.75);
+}
+.hand-status-red {
+  color: #ff9e9e;
+  font-size: 11px;
+}
 #interact-prompt {
+  display: none;
   position: fixed; top: calc(50% + 42px); left: 50%; transform: translateX(-50%);
   z-index: 12; pointer-events: none; padding: 6px 12px; border-radius: 4px;
   background: rgba(12, 16, 24, 0.88); border: 1px solid #58a6ff;
   font-family: 'Courier New', monospace; font-size: 12px; letter-spacing: 1px; color: #e6edf3;
-  opacity: 0; transition: opacity 0.1s ease; white-space: nowrap;
+  white-space: nowrap;
 }
-#interact-prompt.visible { opacity: 1; }
+#interact-prompt.visible { display: block; }
 #vhs-crt-hud {
   position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%);
   z-index: 13; pointer-events: none; width: min(560px, 88vw); padding: 10px 16px;
@@ -155,6 +191,8 @@ const STATE_LABELS: Record<GrabPackState, string> = {
 export class HudController {
   private readonly container: HTMLDivElement;
   private readonly statusEl: HTMLSpanElement;
+  private readonly redContainer: HTMLDivElement;
+  private readonly redStatusEl: HTMLSpanElement;
   private readonly scanContainer: HTMLDivElement;
   private readonly scanRingFill: SVGCircleElement;
   private readonly scanLabelEl: HTMLSpanElement;
@@ -179,6 +217,17 @@ export class HudController {
       <div class="hand-meta">
         <span>LMB // BLUE HAND</span>
         <span class="hand-status" id="grabpack-status">READY</span>
+      </div>
+    `;
+
+    this.redContainer = document.createElement('div');
+    this.redContainer.id = 'grabpack-red-hud';
+    this.redContainer.classList.add('hidden');
+    this.redContainer.innerHTML = `
+      <span class="hand-dot-red"></span>
+      <div class="hand-meta">
+        <span>RMB // RED HAND</span>
+        <span class="hand-status-red" id="grabpack-red-status">READY</span>
       </div>
     `;
 
@@ -216,11 +265,13 @@ export class HudController {
 
     const overlay = document.getElementById('hud-overlay') ?? document.body;
     overlay.appendChild(this.container);
+    overlay.appendChild(this.redContainer);
     overlay.appendChild(this.scanContainer);
     overlay.appendChild(this.autoSaveEl);
     overlay.appendChild(this.interactPromptEl);
     overlay.appendChild(this.vhsOverlayEl);
     this.statusEl = this.container.querySelector('#grabpack-status') as HTMLSpanElement;
+    this.redStatusEl = this.redContainer.querySelector('#grabpack-red-status') as HTMLSpanElement;
     this.scanRingFill = this.scanContainer.querySelector('.scan-ring-fill') as SVGCircleElement;
     this.scanLabelEl = this.scanContainer.querySelector('.scan-ring-label') as HTMLSpanElement;
     this.autoSaveTextEl = this.autoSaveEl.querySelector('.autosave-text') as HTMLSpanElement;
@@ -283,9 +334,35 @@ export class HudController {
     this.container.classList.toggle('hidden', !equipped);
   }
 
+  public setRightHandEquipped(equipped: boolean): void {
+    this.redContainer.classList.toggle('hidden', !equipped);
+  }
+
+  public updateRightHand(
+    state: GrabPackState,
+    cableLength: number,
+    maxReach: number,
+    carryingToy = false
+  ): void {
+    if (carryingToy) {
+      this.redStatusEl.textContent = 'HOLDING PLUSH TOY';
+      this.redContainer.classList.add('active');
+      return;
+    }
+    const label = STATE_LABELS[state];
+    const lengthInfo = state === 'IDLE' ? '' : ` (${cableLength.toFixed(1)}m / ${maxReach}m)`;
+    this.redStatusEl.textContent = `${label}${lengthInfo}`;
+    this.redContainer.classList.toggle('active', state !== 'IDLE');
+  }
+
   public setInteractPrompt(text: string | null): void {
-    this.interactPromptEl.textContent = text ?? '';
-    this.interactPromptEl.classList.toggle('visible', Boolean(text));
+    if (!text) {
+      this.interactPromptEl.classList.remove('visible');
+      this.interactPromptEl.textContent = '';
+      return;
+    }
+    this.interactPromptEl.textContent = text;
+    this.interactPromptEl.classList.add('visible');
   }
 
   public updateVhsOverlay(title: string | null, subtitle: string | null, progress: number): void {
@@ -303,6 +380,7 @@ export class HudController {
       this.autoSaveTimer = null;
     }
     this.container.remove();
+    this.redContainer.remove();
     this.scanContainer.remove();
     this.autoSaveEl.remove();
     this.interactPromptEl.remove();

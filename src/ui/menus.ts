@@ -2,6 +2,7 @@ import { SETTINGS_BOUNDS, SettingsStore } from '../state/settings';
 import { SettingsState, ZoneId } from '../types/game';
 
 export type MenuScreen = 'title' | 'paused' | 'settings' | 'checkpoints' | 'playing';
+export type JumpscareOverlayMode = 'hidden' | 'lunge' | 'static';
 
 export interface CheckpointOption {
   zone: ZoneId;
@@ -53,12 +54,34 @@ const MENU_CSS = `
 .setting-toggle input { width: 16px; height: 16px; accent-color: #58a6ff; }
 .menu-row { display: flex; gap: 10px; margin-top: 18px; }
 .menu-row .menu-btn { flex: 1; }
+#jumpscare-overlay {
+  position: fixed; inset: 0; z-index: 30; pointer-events: none;
+  display: none; align-items: center; justify-content: center;
+  font-family: 'Courier New', monospace;
+}
+#jumpscare-overlay.lunge {
+  display: flex;
+  background: radial-gradient(circle, rgba(160, 12, 12, 0.12) 22%, rgba(110, 4, 4, 0.82) 100%);
+  box-shadow: inset 0 0 120px rgba(255, 25, 25, 0.85);
+}
+#jumpscare-overlay.static {
+  display: flex;
+  background:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.14) 0px, rgba(0, 0, 0, 0.86) 2px, rgba(210, 220, 230, 0.18) 4px),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.08) 0px, rgba(0, 0, 0, 0.72) 3px);
+}
+.jumpscare-label {
+  display: none; padding: 14px 22px; border: 1px solid #e74c3c; border-radius: 4px;
+  background: rgba(12, 10, 14, 0.92); color: #ff8080; font-size: 14px; letter-spacing: 2px;
+}
+#jumpscare-overlay.static .jumpscare-label { display: block; }
 `;
 
 export class MenuController {
   private readonly store: SettingsStore;
   private readonly callbacks: MenuCallbacks;
   private readonly overlay: HTMLDivElement;
+  private readonly jumpscareOverlay: HTMLDivElement;
   private readonly unsubscribe: () => void;
   private screen: MenuScreen = 'title';
   private returnScreen: 'title' | 'paused' = 'title';
@@ -90,6 +113,11 @@ export class MenuController {
     this.overlay.addEventListener('click', (e) => e.stopPropagation());
     this.buildPanels();
     document.body.appendChild(this.overlay);
+
+    this.jumpscareOverlay = document.createElement('div');
+    this.jumpscareOverlay.id = 'jumpscare-overlay';
+    this.jumpscareOverlay.innerHTML = `<div class="jumpscare-label">SIGNAL LOST // REWINDING TO CHECKPOINT...</div>`;
+    document.body.appendChild(this.jumpscareOverlay);
 
     this.syncControls(this.store.get());
     this.unsubscribe = this.store.subscribe((s) => this.syncControls(s));
@@ -140,10 +168,18 @@ export class MenuController {
     }
   }
 
+  public setJumpscareState(mode: JumpscareOverlayMode): void {
+    this.jumpscareOverlay.classList.remove('lunge', 'static');
+    if (mode !== 'hidden') {
+      this.jumpscareOverlay.classList.add(mode);
+    }
+  }
+
   public dispose(): void {
     this.unsubscribe();
     window.removeEventListener('keydown', this.onKeyDown);
     this.overlay.remove();
+    this.jumpscareOverlay.remove();
   }
 
   private onKeyDown = (e: KeyboardEvent): void => {

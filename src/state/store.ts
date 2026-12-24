@@ -13,10 +13,10 @@ export const ZONE_CHECKPOINTS: Readonly<Record<ZoneId, ZoneCheckpoint>> = {
   zone1_lobby: { position: { x: 0, y: 1.7, z: 3.5 }, yaw: 0, label: 'ZONE 1: LOBBY' },
   zone2_rotunda: { position: { x: 0, y: 1.7, z: -14.0 }, yaw: 0, label: 'ZONE 2: ROTUNDA' },
   zone3_power: { position: { x: 0, y: 1.7, z: -14.0 }, yaw: 0, label: 'ZONE 3: POWER ROOM' },
-  zone4_crane: { position: { x: 0, y: 1.7, z: -14.0 }, yaw: 0, label: 'ZONE 4: CRANE HUB' },
-  zone5_assembly: { position: { x: 0, y: 1.7, z: -14.0 }, yaw: 0, label: 'ZONE 5: ASSEMBLY' },
-  zone6_vent_chase: { position: { x: 0, y: 1.7, z: -14.0 }, yaw: 0, label: 'ZONE 6: VENTS' },
-  zone7_ending: { position: { x: 0, y: 1.7, z: -14.0 }, yaw: 0, label: 'ZONE 7: PARLOR' },
+  zone4_crane: { position: { x: 0, y: 1.7, z: -29.5 }, yaw: 0, label: 'ZONE 4: CRANE HUB' },
+  zone5_assembly: { position: { x: 0, y: 1.7, z: -45.5 }, yaw: 0, label: 'ZONE 5: ASSEMBLY' },
+  zone6_vent_chase: { position: { x: 12.0, y: 1.7, z: -53.0 }, yaw: 0, label: 'ZONE 6: VENTS' },
+  zone7_ending: { position: { x: 12.0, y: 1.7, z: -127.0 }, yaw: 0, label: 'ZONE 7: PARLOR' },
 };
 
 export const ZONE_ORDER: readonly ZoneId[] = [
@@ -30,6 +30,33 @@ export const ZONE_ORDER: readonly ZoneId[] = [
 ];
 
 const VALID_ZONES = new Set<ZoneId>(ZONE_ORDER);
+
+export const FLAG_ZONE_MAP: Readonly<Record<string, ZoneId>> = {
+  securityDoorOpen: 'zone1_lobby',
+  grabPackEquipped: 'zone1_lobby',
+  lobbyShutterOpen: 'zone1_lobby',
+  rotundaBlackout: 'zone2_rotunda',
+  powerKeyCollected: 'zone2_rotunda',
+  powerDoorOpen: 'zone2_rotunda',
+  zone3VentScareDone: 'zone3_power',
+  powerRestored: 'zone3_power',
+  craneFuse1: 'zone4_crane',
+  craneFuse2: 'zone4_crane',
+  craneFuse3: 'zone4_crane',
+  craneFuse4: 'zone4_crane',
+  craneFusesInserted: 'zone4_crane',
+  zone4PowerRestored: 'zone4_crane',
+  craneLowered: 'zone4_crane',
+  redHandCollected: 'zone4_crane',
+  zone4HatchOpen: 'zone4_crane',
+  zone4StalkDone: 'zone4_crane',
+  zone5PowerRestored: 'zone5_assembly',
+  assemblyMolded: 'zone5_assembly',
+  assemblyPainted: 'zone5_assembly',
+  assemblyCompleted: 'zone5_assembly',
+  assemblyToyPlaced: 'zone5_assembly',
+  zone6ChaseEscaped: 'zone6_vent_chase',
+};
 
 export type GameStateListener = (state: SaveData, autoSaved: boolean) => void;
 
@@ -206,7 +233,23 @@ export class GameStateStore {
     }
     const reached = this.getReachedZones();
     const targetZone = reached.includes(zone) ? zone : this.state.currentZone;
-    return { ...this.get(), currentZone: targetZone };
+    const targetIndex = ZONE_ORDER.indexOf(targetZone);
+    const snapshot = this.get();
+    const filteredFlags: Record<string, boolean> = {};
+    for (const [key, value] of Object.entries(snapshot.flags)) {
+      const ownerZone = FLAG_ZONE_MAP[key];
+      if (ownerZone && ZONE_ORDER.indexOf(ownerZone) < targetIndex) {
+        filteredFlags[key] = value;
+      }
+    }
+    const zone4Index = ZONE_ORDER.indexOf('zone4_crane');
+    return {
+      ...snapshot,
+      currentZone: targetZone,
+      hasRightHand: targetIndex > zone4Index ? snapshot.hasRightHand : false,
+      collectedTapes: targetIndex === 0 ? [] : snapshot.collectedTapes,
+      flags: filteredFlags,
+    };
   }
 
   public newGame(): SaveData {

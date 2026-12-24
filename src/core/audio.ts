@@ -299,6 +299,112 @@ export class AudioEngine {
     });
   }
 
+  public playBlastDoorSlam(): void {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return;
+    const now = ctx.currentTime;
+
+    const thud = ctx.createOscillator();
+    const gain = ctx.createGain();
+    thud.type = 'sine';
+    thud.frequency.setValueAtTime(140, now);
+    thud.frequency.exponentialRampToValueAtTime(28, now + 0.32);
+    gain.gain.setValueAtTime(0.55, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+    thud.connect(gain).connect(this.masterGain);
+    thud.start(now);
+    thud.stop(now + 0.38);
+
+    this.playNoiseBurst(ctx, now, 0.28, 520, 0.35);
+  }
+
+  public playDoorImpact(): void {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return;
+    const now = ctx.currentTime;
+
+    // Metallic reverberant ram + low feral growl
+    const bang = ctx.createOscillator();
+    const gain = ctx.createGain();
+    bang.type = 'sawtooth';
+    bang.frequency.setValueAtTime(98, now);
+    bang.frequency.exponentialRampToValueAtTime(34, now + 0.38);
+    gain.gain.setValueAtTime(0.42, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+    bang.connect(gain).connect(this.masterGain);
+    bang.start(now);
+    bang.stop(now + 0.44);
+
+    this.playNoiseBurst(ctx, now, 0.34, 780, 0.34);
+  }
+
+  public playNearMissSmash(): void {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return;
+    const now = ctx.currentTime;
+
+    // Violent grate crunch + metallic snap + short snarl
+    const snarl = ctx.createOscillator();
+    const gain = ctx.createGain();
+    snarl.type = 'sawtooth';
+    snarl.frequency.setValueAtTime(280, now);
+    snarl.frequency.exponentialRampToValueAtTime(85, now + 0.45);
+    gain.gain.setValueAtTime(0.36, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+    snarl.connect(gain).connect(this.masterGain);
+    snarl.start(now);
+    snarl.stop(now + 0.5);
+
+    this.playNoiseBurst(ctx, now, 0.36, 1650, 0.42);
+  }
+
+  public playJumpscareRoar(): void {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return;
+    const now = ctx.currentTime;
+
+    // Layered feral screech + sub slam + white-noise static burst
+    for (const [type, fStart, fEnd, vol] of [
+      ['sawtooth', 540, 145, 0.42],
+      ['square', 310, 92, 0.32],
+      ['sine', 120, 26, 0.55],
+    ] as const) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(fStart, now);
+      osc.frequency.exponentialRampToValueAtTime(fEnd, now + 0.95);
+      gain.gain.setValueAtTime(vol, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 1.05);
+      osc.connect(gain).connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + 1.08);
+    }
+
+    this.playNoiseBurst(ctx, now, 0.95, 1900, 0.45);
+    this.playNoiseBurst(ctx, now + 0.95, 0.6, 2600, 0.32);
+  }
+
+  public playChaseFootstep(proximity = 0.5): void {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return;
+    const now = ctx.currentTime;
+    const vol = 0.12 + Math.min(1, Math.max(0, proximity)) * 0.24;
+
+    const thud = ctx.createOscillator();
+    const gain = ctx.createGain();
+    thud.type = 'triangle';
+    thud.frequency.setValueAtTime(95, now);
+    thud.frequency.exponentialRampToValueAtTime(36, now + 0.08);
+    gain.gain.setValueAtTime(vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+    thud.connect(gain).connect(this.masterGain);
+    thud.start(now);
+    thud.stop(now + 0.1);
+
+    this.playNoiseBurst(ctx, now, 0.07, 680, vol * 0.65);
+  }
+
   public dispose(): void {
     this.stopScanTone();
     if (this.ctx) {
