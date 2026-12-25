@@ -187,17 +187,44 @@ All slices are ordered by dependency, self-contained, shippable, and verifiable 
 
 ---
 
-## Slice 13: Catwalk Crate Finale, Zone 7 Ending Parlor & GitHub CI Guardrail
+## Slice 13: Catwalk Crate Finale & Patches Fall Sequence
 - **Size:** `S`
-- **Goal:** Complete the Catwalk climax (pulling down the suspended overhead crate with both GrabPack hands within the 6-second window to crash the catwalk and send Patches tumbling off the pipes into the fog below), build `Zone 7` (the Victorian floral parlor room, final VHS tape, and illuminated display case cliffhanger ending), and add the GitHub Actions CI workflow (`.github/workflows/ci.yml`) running lint, type-check, and tests on every push.
+- **Goal:** Implement the Catwalk climax where pulling down the suspended overhead crate with both GrabPack hands within the 6-second window crashes the catwalk, sends Patches tumbling off the pipes into the fog below, and unlocks the path to `Zone 7`.
 - **Files Touched:**
   - `src/monster/chaseDirector.ts`
   - `src/monster/patchesAnimator.ts`
   - `src/world/zonesFinale.ts`
-  - `src/ui/menus.ts`
+  - `src/state/store.ts`
+  - `src/main.ts`
   - `tests/chaseDirector.test.ts`
+- **Acceptance Test:**
+  - **Automated:** `vitest run` verifies dual-hand crate pull within the 6-second window transitions Patches to `CATWALK_FALL` and unlocks `Zone 7` access, while missing the window triggers capture and checkpoint reset.
+  - **End-to-End Playable:** Player bursts onto the catwalk, grabs both overhead crate handles within 6 seconds to drop Patches into the abyss, and sees the path forward to `Zone 7` open.
+
+---
+
+## Slice 14: Zone 7 Victorian Parlor, Final VHS Tape & Display Case Ending
+- **Size:** `S`
+- **Goal:** Build `Zone 7` with the Victorian floral parlor room, the final collectible VHS tape and CRT playback, and the illuminated display case cliffhanger that triggers the Chapter 1 completion screen.
+- **Files Touched:**
+  - `src/world/zonesFinale.ts`
+  - `src/world/textures.ts`
+  - `src/state/store.ts`
+  - `src/ui/menus.ts`
+  - `src/main.ts`
+  - `tests/world.test.ts`
+- **Acceptance Test:**
+  - **Automated:** `vitest run` verifies `Zone 7` checkpoint/flag state, final VHS tape playback trigger, and display case interaction transitioning the game to Chapter 1 completion.
+  - **End-to-End Playable:** Player walks across the catwalk into the Victorian parlor room, plays the final VHS tape on the CRT, and opens the illuminated display case to trigger the Chapter 1 completion screen.
+
+---
+
+## Slice 15: GitHub Actions CI Guardrail
+- **Size:** `S`
+- **Goal:** Add the GitHub Actions CI workflow to automatically run linting, type-checking, unit tests, and the production build on every push and pull request.
+- **Files Touched:**
   - `.github/workflows/ci.yml`
 - **Acceptance Test:**
-  - **Automated:** `vitest run`, `npm run lint`, and `npm run build` all pass with zero warnings/errors; tests verify dual-hand crate pull within the 6s window transitions Patches to `CATWALK_FALL` and unlocks Zone 7.
-  - **End-to-End Playable:** Player bursts onto the catwalk, grabs both crate handles to drop Patches into the abyss, walks across the extended catwalk into the parlor room, plays the final VHS tape, and opens the display case to trigger the Chapter 1 completion screen.
+  - **Automated:** `npm run lint`, `npm test`, and `npm run build` all pass with zero warnings or errors, and `.github/workflows/ci.yml` runs those exact checks on push and pull request events.
+  - **End-to-End Playable:** Pushing a commit to GitHub triggers the workflow and reports a green check across lint, type-check, tests, and build.
 

@@ -179,9 +179,14 @@ describe('GameStateStore (Slice 7: Checkpoint Save & Auto-Save)', () => {
     expect(reloaded.getReachedZones()).toEqual(['zone1_lobby', 'zone2_rotunda']);
     expect(reloaded.get().currentZone).toBe('zone2_rotunda');
 
-    // Unreached zones cannot be loaded via loadCheckpoint
+    // Unreached zones cannot be loaded via loadCheckpoint by default
     const unreached = reloaded.loadCheckpoint('zone5_assembly');
     expect(unreached.currentZone).toBe('zone2_rotunda');
+
+    // Dev/skip mode (allowUnreached = true) can jump straight to any checkpoint with required hands
+    const skippedToZone6 = reloaded.loadCheckpoint('zone6_vent_chase', true);
+    expect(skippedToZone6.currentZone).toBe('zone6_vent_chase');
+    expect(skippedToZone6.hasRightHand).toBe(true);
   });
 
   it('strips flags for the target zone and all subsequent zones when loading an earlier checkpoint', () => {

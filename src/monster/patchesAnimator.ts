@@ -222,6 +222,37 @@ export class PatchesAnimator {
       return;
     }
 
+    if (state === 'CATWALK_FALL') {
+      this.rig.powerKeyMesh.visible = false;
+      const spin = this.elapsed * 7.5;
+      const flail = Math.sin(this.elapsed * 22.0);
+      const flailAlt = Math.cos(this.elapsed * 19.0);
+
+      // Tumbling helplessly off the broken catwalk into the foggy abyss below
+      this.rig.hips.position.set(0, 1.35, 0);
+      this.rig.hips.rotation.set(0.95 + Math.sin(spin) * 0.55, flailAlt * 0.35, 0.45 + Math.cos(spin) * 0.55);
+      this.rig.torso.rotation.x = -0.25 + flail * 0.22;
+      this.rig.neck.rotation.x = -0.35 + flailAlt * 0.2;
+      this.rig.head.rotation.set(-0.2 + flail * 0.18, flailAlt * 0.24, flail * 0.18);
+      this.rig.lowerJaw.rotation.x = 0.82 + Math.abs(flail) * 0.28;
+      this.rig.leftMandible.rotation.y = -0.32 - Math.abs(flail) * 0.14;
+      this.rig.rightMandible.rotation.y = 0.32 + Math.abs(flail) * 0.14;
+
+      this.rig.leftArm.shoulder.rotation.set(-2.1 + flail * 0.65, 0.3, -0.65 + flailAlt * 0.3);
+      this.rig.leftArm.elbow.rotation.set(-0.4 + Math.abs(flail) * 0.3, 0, 0);
+      this.rig.rightArm.shoulder.rotation.set(-2.1 - flail * 0.65, -0.3, 0.65 - flailAlt * 0.3);
+      this.rig.rightArm.elbow.rotation.set(-0.4 + Math.abs(flailAlt) * 0.3, 0, 0);
+
+      this.rig.leftLeg.hip.rotation.set(-0.6 + flailAlt * 0.55, 0, -0.25);
+      this.rig.leftLeg.knee.rotation.set(0.55 + Math.abs(flail) * 0.45, 0, 0);
+      this.rig.rightLeg.hip.rotation.set(-0.6 - flailAlt * 0.55, 0, 0.25);
+      this.rig.rightLeg.knee.rotation.set(0.55 + Math.abs(flailAlt) * 0.45, 0, 0);
+      this.rig.tail.rotation.y = flail * 0.65;
+
+      this.setEyeGlow(2.8 + Math.abs(flail) * 0.6);
+      return;
+    }
+
     if (state === 'JUMPSCARE') {
       this.rig.powerKeyMesh.visible = false;
       const thrash = Math.sin(this.elapsed * 38.0);

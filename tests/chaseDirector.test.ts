@@ -1,8 +1,13 @@
 import * as THREE from 'three';
 import { describe, it, expect, vi } from 'vitest';
 import {
+  CATWALK_CRATE_LEFT_ID,
+  CATWALK_CRATE_RIGHT_ID,
+  CatwalkEvent,
+  CatwalkFinaleController,
   ChaseDirector,
   ChaseEvent,
+  DEFAULT_CATWALK_CONFIG,
   DEFAULT_CHASE_CONFIG,
   Zone5AmbushController,
 } from '../src/monster/chaseDirector';
@@ -433,6 +438,27 @@ describe('ChaseDirector (Slice 12: Zone 6 Vent Chase)', () => {
     expect(ambush.state).toBe('ESCAPED_TO_VENT');
   });
 
+  it('steers Patches cleanly around the Make-A-Friend machine and through doorways between Zone 5 and Zone 4 without getting stuck or clipping', () => {
+    const ambush = new Zone5AmbushController();
+    ambush.unlockButton();
+    ambush.pressGateButton();
+
+    // Player runs South past the Make-A-Friend machine and all the way into Zone 4 Crane Hub (z = -38, x = 4)
+    const zone4Player = { x: 4.0, z: -38.0 };
+    for (let i = 0; i < 160; i++) {
+      ambush.update(0.08, zone4Player);
+      // Verify Patches never clips through the Zone 4/5 separating wall (z = -44) outside the doorway (|x| <= 1.35)
+      if (Math.abs(ambush.monsterPosition.z - -44.0) < 0.35) {
+        expect(Math.abs(ambush.monsterPosition.x)).toBeLessThanOrEqual(1.45);
+      }
+      if (ambush.state === 'JUMPSCARE') break;
+    }
+
+    // Patches navigated around the machine, passed through the Zone 4/5 hatch doorway, and caught the player in Zone 4
+    expect(ambush.monsterPosition.z).toBeGreaterThan(-43.0);
+    expect(ambush.state).toBe('JUMPSCARE');
+  });
+
   it('registers zone6ChaseEscaped in FLAG_ZONE_MAP and restores Zone 6 checkpoint cleanly', () => {
     const store = new GameStateStore();
     store.unlockHand('right');
@@ -445,5 +471,94 @@ describe('ChaseDirector (Slice 12: Zone 6 Vent Chase)', () => {
     expect(cpSave.flags.zone6ChaseEscaped).toBeUndefined();
     // Checkpoint 6 starts in Zone 5 right in front of the unlocked Conveyor Gate button
     expect(store.getCheckpoint('zone6_vent_chase').position).toEqual({ x: 0, y: 1.7, z: -59.5 });
+  });
+});
+
+describe('CatwalkFinaleController (Slice 13: Catwalk Crate Finale & Patches Fall)', () => {
+  it('requires both GrabPack hands on the crate handles within the 6-second window to trigger CATWALK_FALL and unlock Zone 7', () => {
+    const events: CatwalkEvent[] = [];
+    const finale = new CatwalkFinaleController(DEFAULT_CATWALK_CONFIG, (e) => events.push(e));
+
+    expect(DEFAULT_CATWALK_CONFIG.windowDuration).toBe(6.0);
+    expect(finale.phase).toBe('IDLE');
+    expect(finale.zone7Unlocked).toBe(false);
+
+    expect(finale.start()).toBe(true);
+    expect(finale.phase).toBe('WINDOW_ACTIVE');
+    expect(finale.monsterState).toBe('FERAL_CHASE');
+    expect(finale.windowRemaining).toBeCloseTo(6.0, 3);
+    expect(events).toContainEqual({ type: 'window_started' });
+
+    // Single hand alone must NOT pull down the heavy overhead crate
+    finale.update(1.5, CATWALK_CRATE_LEFT_ID, null);
+    expect(finale.phase).toBe('WINDOW_ACTIVE');
+    expect(finale.zone7Unlocked).toBe(false);
+
+    finale.update(1.5, null, CATWALK_CRATE_RIGHT_ID);
+    expect(finale.phase).toBe('WINDOW_ACTIVE');
+    expect(finale.zone7Unlocked).toBe(false);
+
+    // Dual-hand grab within the 6-second window drops the crate, sends Patches into CATWALK_FALL, and unlocks Zone 7
+    finale.update(0.1, CATWALK_CRATE_LEFT_ID, CATWALK_CRATE_RIGHT_ID);
+    expect(finale.phase).toBe('FALLING');
+    expect(finale.monsterState).toBe('CATWALK_FALL');
+    expect(finale.zone7Unlocked).toBe(true);
+    expect(events).toContainEqual({ type: 'crate_pulled' });
+
+    // Completing the fall sequence clears the encounter and vanishes Patches into the fog below
+    finale.update(DEFAULT_CATWALK_CONFIG.fallDuration + 0.1, null, null);
+    expect(finale.phase).toBe('CLEARED');
+    expect(finale.monsterState).toBe('VANISHED');
+    expect(finale.zone7Unlocked).toBe(true);
+    expect(events).toContainEqual({ type: 'fall_complete' });
+  });
+
+  it('triggers capture/jumpscare and clean checkpoint reset if the 6-second crate window expires', () => {
+    const events: CatwalkEvent[] = [];
+    const finale = new CatwalkFinaleController(DEFAULT_CATWALK_CONFIG, (e) => events.push(e));
+
+    finale.start();
+    // Advance past the 6-second window without dual-hand crate pull
+    finale.update(5.5, CATWALK_CRATE_LEFT_ID, null);
+    expect(finale.phase).toBe('WINDOW_ACTIVE');
+
+    finale.update(0.6, null, null);
+    expect(finale.phase).toBe('JUMPSCARE');
+    expect(finale.monsterState).toBe('JUMPSCARE');
+    expect(finale.zone7Unlocked).toBe(false);
+    expect(events).toContainEqual({ type: 'jumpscare', reason: 'missed_crate' });
+
+    // Finish jumpscare -> emits respawn and resets cleanly for checkpoint retry
+    finale.update(DEFAULT_CATWALK_CONFIG.jumpscareDuration + 0.1, null, null);
+    expect(events).toContainEqual({ type: 'respawn' });
+    expect(finale.phase).toBe('IDLE');
+    expect(finale.monsterState).toBe('VANISHED');
+    expect(finale.windowRemaining).toBe(0);
+    expect(finale.fallProgress).toBe(0);
+    expect(finale.zone7Unlocked).toBe(false);
+  });
+
+  it('animates PatchesRig in CATWALK_FALL with tumbling posture and wide-open jaw', () => {
+    const rig = createPatchesRig();
+    const animator = new PatchesAnimator(rig);
+
+    animator.update(0.4, 'CATWALK_FALL');
+    expect(rig.root.visible).toBe(true);
+    expect(rig.lowerJaw.rotation.x).toBeGreaterThanOrEqual(0.6);
+    expect(Math.abs(rig.hips.rotation.x) + Math.abs(rig.hips.rotation.z)).toBeGreaterThan(0.5);
+  });
+
+  it('registers catwalkCrateDropped in FLAG_ZONE_MAP and strips it when reloading Zone 6 checkpoint', () => {
+    const store = new GameStateStore();
+    store.unlockHand('right');
+    store.transitionZone('zone6_vent_chase');
+    store.setFlag('catwalkCrateDropped', true);
+
+    const cpSave = store.loadCheckpoint('zone6_vent_chase');
+    expect(cpSave.flags.catwalkCrateDropped).toBeUndefined();
+
+    store.transitionZone('zone7_ending');
+    const z7Save = store.loadCheckpoint('zone7_ending');
+    expect(z7Save.flags.catwalkCrateDropped).toBe(true);
   });
 });

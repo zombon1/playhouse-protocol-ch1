@@ -27,14 +27,18 @@ import { CeilingVentScareController, WireCircuitSolver } from './mechanics/wireC
 import {
   BLAST_DOOR_1_ID,
   BLAST_DOOR_2_ID,
+  CATWALK_CRATE_LEFT_ID,
+  CATWALK_CRATE_RIGHT_ID,
+  CatwalkFinaleController,
   ChaseDirector,
+  DEFAULT_CATWALK_CONFIG,
   DEFAULT_CHASE_CONFIG,
   Zone5AmbushController,
 } from './monster/chaseDirector';
 import { PatchesAnimator, RotundaMonsterController } from './monster/patchesAnimator';
 import { SettingsStore } from './state/settings';
-import { GameStateStore } from './state/store';
-import { SaveData } from './types/game';
+import { GameStateStore, ZONE_ORDER } from './state/store';
+import { SaveData, ZoneId } from './types/game';
 import { HudController } from './ui/hud';
 import { MenuController } from './ui/menus';
 import { buildLobbyRoom } from './world/worldBuilder';
@@ -60,7 +64,13 @@ import {
   TOY_PICKUP_ID,
   ZONE5_EXIT_BUTTON_ID,
 } from './world/zonesMid';
-import { ZONE6_START_Z } from './world/zonesFinale';
+import {
+  ZONE6_CATWALK_CRATE_Z,
+  ZONE6_CATWALK_EXIT_Z,
+  ZONE6_EXIT_Z,
+  ZONE6_START_Z,
+  ZONE6_VENT_CENTER_X,
+} from './world/zonesFinale';
 
 const LEFT_ANCHOR_OFFSET = new THREE.Vector3(-0.34, -0.26, -0.55);
 const RIGHT_ANCHOR_OFFSET = new THREE.Vector3(0.34, -0.26, -0.55);
@@ -88,7 +98,8 @@ function getInteractPrompt(
   rightHandEquipped: boolean,
   makeAFriend: MakeAFriendPuzzle,
   zone5Ambush: Zone5AmbushController,
-  chaseDirector: ChaseDirector
+  chaseDirector: ChaseDirector,
+  catwalkFinale: CatwalkFinaleController
 ): string | null {
   switch (id) {
     case 'vhs-tape-green':
@@ -167,6 +178,11 @@ function getInteractPrompt(
         ? '[LMB / RMB / E] SLAM BLAST DOOR!'
         : 'PASS THROUGH BLAST DOOR FIRST';
     }
+    case CATWALK_CRATE_LEFT_ID:
+    case CATWALK_CRATE_RIGHT_ID:
+      return catwalkFinale.phase === 'WINDOW_ACTIVE'
+        ? '[LMB + RMB] PULL BOTH OVERHEAD CRATE HANDLES!'
+        : null;
     case 'keypad-green':
     case 'keypad-pink':
     case 'keypad-yellow':
@@ -242,12 +258,42 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
     lobby.zone5.ventEscapeDoor.reset();
     zone5Ambush.reset(true);
     chaseDirector.resetToCheckpoint();
+    catwalkFinale.reset();
     lobby.zone6.resetVisuals();
     menu.setJumpscareState('hidden');
     if (statusBadge) {
       statusBadge.textContent = 'ZONE 6 CHECKPOINT // PRESS THE GREEN CONVEYOR GATE BUTTON!';
     }
   };
+  const catwalkFinale = new CatwalkFinaleController(DEFAULT_CATWALK_CONFIG, (event) => {
+    if (event.type === 'window_started') {
+      audio.playDoorImpact();
+      if (statusBadge) {
+        statusBadge.textContent = 'CATWALK! GRAB BOTH OVERHEAD CRATE HANDLES (LMB + RMB) — 6.0s!';
+      }
+    } else if (event.type === 'crate_pulled') {
+      audio.playBlastDoorSlam();
+      audio.playPowerOutage();
+      grabPack.retract();
+      rightGrabPack.retract();
+      gameStore.setFlag('catwalkCrateDropped', true);
+      if (statusBadge) {
+        statusBadge.textContent = 'CRATE DROPPED! PATCHES IS TUMBLING INTO THE ABYSS!';
+      }
+    } else if (event.type === 'fall_complete') {
+      audio.playScanComplete();
+      if (statusBadge) {
+        statusBadge.textContent = 'PATCHES DEFEATED // PATH TO ZONE 7 PARLOR OPEN!';
+      }
+    } else if (event.type === 'jumpscare') {
+      player.pitch = 0;
+      audio.playJumpscareRoar();
+      grabPack.retract();
+      rightGrabPack.retract();
+    } else if (event.type === 'respawn') {
+      respawnAtZone6Checkpoint();
+    }
+  });
   const chaseDirector = new ChaseDirector(DEFAULT_CHASE_CONFIG, (event) => {
     if (event.type === 'chase_started') {
       chaseStepTimer = 0;
@@ -280,11 +326,7 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
     } else if (event.type === 'escaped') {
       gameStore.setFlag('zone6ChaseEscaped', true);
       bulkheadBangTimer = 0;
-      audio.playBlastDoorSlam();
-      audio.playDoorImpact();
-      if (statusBadge) {
-        statusBadge.textContent = 'CONTAINMENT BULKHEAD SEALED! PATCHES IS TRAPPED BEHIND THE GRATE!';
-      }
+      catwalkFinale.start();
     }
   });
   const zone5Ambush = new Zone5AmbushController((event) => {
@@ -441,6 +483,10 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
         const cp = gameStore.getCheckpoint('zone6_vent_chase');
         hud.showAutoSave(cp.label);
         syncMenuSaveState();
+  if (urlCheckpoint) {
+    applyCheckpoint(gameStore.loadCheckpoint(urlCheckpoint, true), urlCheckpoint === 'zone1_lobby');
+    menu.setScreen('paused');
+  }
       }
     }
   });
@@ -694,6 +740,7 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
       lobby.zone5.ventEscapeDoor.reset();
       zone5Ambush.reset(false);
       chaseDirector.resetToCheckpoint();
+      catwalkFinale.reset();
       lobby.zone6.resetVisuals();
     } else {
       rotundaMonster.syncFromFlags(save.flags);
@@ -796,8 +843,14 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
       lobby.zone6.resetVisuals();
       if (save.currentZone === 'zone7_ending') {
         chaseDirector.complete();
+        catwalkFinale.complete();
       } else {
         chaseDirector.resetToCheckpoint();
+        if (save.flags.catwalkCrateDropped) {
+          catwalkFinale.complete();
+        } else {
+          catwalkFinale.reset();
+        }
       }
     }
 
@@ -809,12 +862,31 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
     }
   };
 
+  const urlParams = new URLSearchParams(window.location.search);
+  const rawCpParam = urlParams.get('checkpoint');
+  const resolveUrlCheckpoint = (): ZoneId | null => {
+    if (!rawCpParam) return null;
+    const num = Number(rawCpParam);
+    if (Number.isInteger(num) && num >= 1 && num <= ZONE_ORDER.length) {
+      return ZONE_ORDER[num - 1];
+    }
+    return (ZONE_ORDER as readonly string[]).includes(rawCpParam) ? (rawCpParam as ZoneId) : null;
+  };
+  const urlCheckpoint = resolveUrlCheckpoint();
+  const unlockAllCheckpoints =
+    urlParams.get('unlockAll') === '1' || urlParams.get('debug') === '1' || urlCheckpoint !== null;
+
   const syncMenuSaveState = (): void => {
-    const reached = gameStore.getReachedZones().map((zone) => ({
+    const zones = unlockAllCheckpoints ? [...ZONE_ORDER] : gameStore.getReachedZones();
+    const reached = zones.map((zone) => ({
       zone,
       label: gameStore.getCheckpoint(zone).label,
     }));
-    menu.setHasSave(gameStore.hasSave(), gameStore.getCheckpoint().label, reached);
+    menu.setHasSave(
+      gameStore.hasSave() || unlockAllCheckpoints,
+      gameStore.getCheckpoint().label,
+      reached
+    );
   };
 
   const menu = new MenuController(settingsStore, {
@@ -824,13 +896,17 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
       requestLock();
     },
     onLoadCheckpoint: (zone) => {
-      applyCheckpoint(gameStore.loadCheckpoint(zone), zone === 'zone1_lobby');
+      applyCheckpoint(gameStore.loadCheckpoint(zone, unlockAllCheckpoints), zone === 'zone1_lobby');
       menu.setScreen('playing');
       requestLock();
     },
     onPlay: () => {
       applyCheckpoint(gameStore.newGame(), true);
       syncMenuSaveState();
+  if (urlCheckpoint) {
+    applyCheckpoint(gameStore.loadCheckpoint(urlCheckpoint, true), urlCheckpoint === 'zone1_lobby');
+    menu.setScreen('paused');
+  }
       menu.setScreen('playing');
       requestLock();
     },
@@ -842,10 +918,19 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
       menu.setJumpscareState('hidden');
       zone5Ambush.reset(makeAFriend.isToyPlaced());
       chaseDirector.resetToCheckpoint();
+      catwalkFinale.reset();
       syncMenuSaveState();
+  if (urlCheckpoint) {
+    applyCheckpoint(gameStore.loadCheckpoint(urlCheckpoint, true), urlCheckpoint === 'zone1_lobby');
+    menu.setScreen('paused');
+  }
     },
   });
   syncMenuSaveState();
+  if (urlCheckpoint) {
+    applyCheckpoint(gameStore.loadCheckpoint(urlCheckpoint, true), urlCheckpoint === 'zone1_lobby');
+    menu.setScreen('paused');
+  }
 
   const input = new InputManager(canvas, (locked) => {
     if (locked) {
@@ -1035,7 +1120,9 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
       keypad.update(dt);
       vhsPlayer.update(dt);
       const anyJumpscare =
-        chaseDirector.phase === 'JUMPSCARE' || zone5Ambush.state === 'JUMPSCARE';
+        chaseDirector.phase === 'JUMPSCARE' ||
+        zone5Ambush.state === 'JUMPSCARE' ||
+        catwalkFinale.phase === 'JUMPSCARE';
       if (!anyJumpscare) {
         player.update(
           dt,
@@ -1062,6 +1149,10 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
         if (gameStore.transitionZone(player.currentZone)) {
           hud.showAutoSave(cp.label);
           syncMenuSaveState();
+  if (urlCheckpoint) {
+    applyCheckpoint(gameStore.loadCheckpoint(urlCheckpoint, true), urlCheckpoint === 'zone1_lobby');
+    menu.setScreen('paused');
+  }
         }
         if (statusBadge && player.currentZone !== 'zone6_vent_chase') {
           statusBadge.textContent = `${cp.label} // WASD: MOVE | LMB/RMB: HANDS | ESC: PAUSE`;
@@ -1073,10 +1164,26 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
           ? -(Math.max(0, 12.0 - player.position.x) + Math.max(0, player.position.z - ZONE6_START_Z))
           : ZONE6_START_Z - player.position.z;
       chaseDirector.update(dt, ventProgress);
+      const leftCrateTarget = grabPack.state === 'ATTACHED' ? grabPack.attachedTargetId : null;
+      const rightCrateTarget = rightGrabPack.state === 'ATTACHED' ? rightGrabPack.attachedTargetId : null;
+      catwalkFinale.update(dt, leftCrateTarget, rightCrateTarget);
+      if (catwalkFinale.phase === 'WINDOW_ACTIVE' && statusBadge) {
+        statusBadge.textContent = `CATWALK! GRAB BOTH OVERHEAD CRATE HANDLES (LMB + RMB) — ${catwalkFinale.windowRemaining.toFixed(1)}s!`;
+      }
+      if (
+        catwalkFinale.zone7Unlocked &&
+        player.position.z <= ZONE6_CATWALK_EXIT_Z &&
+        gameStore.transitionZone('zone7_ending')
+      ) {
+        const cp = gameStore.getCheckpoint('zone7_ending');
+        hud.showAutoSave(cp.label);
+        syncMenuSaveState();
+      }
       chaseLightTime += dt;
       if (
         (chaseDirector.phase === 'ACTIVE' && chaseDirector.monsterState === 'FERAL_CHASE') ||
-        zone5Ambush.state === 'ACTIVE'
+        zone5Ambush.state === 'ACTIVE' ||
+        catwalkFinale.phase === 'WINDOW_ACTIVE'
       ) {
         chaseStepTimer += dt;
         if (chaseStepTimer >= 0.28) {
@@ -1087,11 +1194,13 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
                   player.position.x - zone5Ambush.monsterPosition.x,
                   player.position.z - zone5Ambush.monsterPosition.z
                 )
-              : chaseDirector.getMonsterDistance();
+              : catwalkFinale.phase === 'WINDOW_ACTIVE'
+                ? 4.0
+                : chaseDirector.getMonsterDistance();
           const prox = 1 - Math.min(1, dist / 18);
           audio.playChaseFootstep(prox);
         }
-      } else if (chaseDirector.phase === 'ESCAPED') {
+      } else if (chaseDirector.phase === 'ESCAPED' && catwalkFinale.phase === 'IDLE') {
         bulkheadBangTimer += dt;
         if (bulkheadBangTimer >= 2.25) {
           bulkheadBangTimer = 0;
@@ -1101,17 +1210,23 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
     }
 
     const isJumpscare =
-      chaseDirector.phase === 'JUMPSCARE' || zone5Ambush.state === 'JUMPSCARE';
+      chaseDirector.phase === 'JUMPSCARE' ||
+      zone5Ambush.state === 'JUMPSCARE' ||
+      catwalkFinale.phase === 'JUMPSCARE';
     const jsProgress =
       chaseDirector.phase === 'JUMPSCARE'
         ? chaseDirector.jumpscareProgress
-        : zone5Ambush.jumpscareProgress;
+        : catwalkFinale.phase === 'JUMPSCARE'
+          ? catwalkFinale.jumpscareProgress
+          : zone5Ambush.jumpscareProgress;
 
     const angularSpeed = menu.isPlaying()
       ? Math.hypot(player.yaw - prevYaw, player.pitch - prevPitch)
       : 0;
 
-    const rawShake = isJumpscare ? 1.0 : chaseDirector.cameraShakeIntensity;
+    const rawShake = isJumpscare
+      ? 1.0
+      : Math.max(chaseDirector.cameraShakeIntensity, catwalkFinale.cameraShakeIntensity);
     const shakeMag = currentSettings.cameraShake ? rawShake * 0.14 : 0;
     const shakeX = shakeMag > 0 ? Math.sin(chaseLightTime * 57) * shakeMag : 0;
     const shakeY = shakeMag > 0 ? Math.cos(chaseLightTime * 63) * shakeMag : 0;
@@ -1214,7 +1329,16 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
         lobby.zone6.setNearMissVisual(nmCfg.id, rt.active, rt.progress);
       }
     }
-    lobby.zone6.setExitBulkheadSealed(chaseDirector.phase === 'ESCAPED', chaseLightTime);
+    lobby.zone6.setExitBulkheadSealed(
+      chaseDirector.phase === 'ESCAPED' && catwalkFinale.phase === 'IDLE',
+      chaseLightTime
+    );
+    lobby.zone6.setCatwalkVisual(
+      catwalkFinale.phase,
+      catwalkFinale.fallProgress,
+      catwalkFinale.windowRemaining,
+      chaseLightTime
+    );
     lobby.zone6.setEmergencyLightsPulse(chaseLightTime, chaseDirector.phase === 'ACTIVE');
 
     if (isJumpscare) {
@@ -1271,6 +1395,26 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
           zone5Ambush.monsterPosition.z
         );
         lobby.zone6.chasePatchesRig.root.rotation.set(0, zone5Ambush.monsterYaw, 0);
+      } else if (catwalkFinale.phase === 'WINDOW_ACTIVE') {
+        chasePatchesAnimator.update(menu.isPlaying() ? dt : 0, 'FERAL_CHASE', false, 0);
+        const t = 1 - catwalkFinale.windowRemaining / Math.max(0.01, catwalkFinale.config.windowDuration);
+        const catwalkZ = (ZONE6_EXIT_Z - 0.5) + t * (ZONE6_CATWALK_CRATE_Z - 0.5 - (ZONE6_EXIT_Z - 0.5));
+        lobby.zone6.chasePatchesRig.root.visible = true;
+        lobby.zone6.chasePatchesRig.root.position.set(ZONE6_VENT_CENTER_X, 0, catwalkZ);
+        lobby.zone6.chasePatchesRig.root.rotation.set(0, Math.PI, 0);
+      } else if (catwalkFinale.phase === 'FALLING') {
+        chasePatchesAnimator.update(menu.isPlaying() ? dt : 0, 'CATWALK_FALL', false, 0);
+        const p = catwalkFinale.fallProgress;
+        const pipeBounce = Math.sin(Math.min(1, p * 2.4) * Math.PI) * 0.45;
+        lobby.zone6.chasePatchesRig.root.visible = true;
+        lobby.zone6.chasePatchesRig.root.position.set(
+          ZONE6_VENT_CENTER_X + Math.sin(p * Math.PI * 2) * 0.55,
+          -p * p * 14.5 + pipeBounce,
+          ZONE6_CATWALK_CRATE_Z + p * 0.8
+        );
+        lobby.zone6.chasePatchesRig.root.rotation.set(p * 3.6, Math.PI + p * 2.2, p * 2.8);
+      } else if (catwalkFinale.phase === 'CLEARED') {
+        lobby.zone6.chasePatchesRig.root.visible = false;
       } else if (chaseDirector.phase === 'ACTIVE' || chaseDirector.phase === 'ESCAPED') {
         chasePatchesAnimator.update(
           menu.isPlaying() ? dt : 0,
@@ -1345,7 +1489,8 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
             rightHandEquipped,
             makeAFriend,
             zone5Ambush,
-            chaseDirector
+            chaseDirector,
+            catwalkFinale
           )
         : null
     );

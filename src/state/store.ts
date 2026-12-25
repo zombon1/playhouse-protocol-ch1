@@ -16,7 +16,7 @@ export const ZONE_CHECKPOINTS: Readonly<Record<ZoneId, ZoneCheckpoint>> = {
   zone4_crane: { position: { x: 0, y: 1.7, z: -29.5 }, yaw: 0, label: 'ZONE 4: CRANE HUB' },
   zone5_assembly: { position: { x: 0, y: 1.7, z: -45.5 }, yaw: 0, label: 'ZONE 5: ASSEMBLY' },
   zone6_vent_chase: { position: { x: 0, y: 1.7, z: -59.5 }, yaw: 0, label: 'ZONE 6: VENTS' },
-  zone7_ending: { position: { x: 12.0, y: 1.7, z: -127.0 }, yaw: 0, label: 'ZONE 7: PARLOR' },
+  zone7_ending: { position: { x: 12.0, y: 1.7, z: -141.0 }, yaw: 0, label: 'ZONE 7: PARLOR' },
 };
 
 export const ZONE_ORDER: readonly ZoneId[] = [
@@ -56,6 +56,7 @@ export const FLAG_ZONE_MAP: Readonly<Record<string, ZoneId>> = {
   assemblyCompleted: 'zone5_assembly',
   assemblyToyPlaced: 'zone5_assembly',
   zone6ChaseEscaped: 'zone6_vent_chase',
+  catwalkCrateDropped: 'zone6_vent_chase',
 };
 
 export type GameStateListener = (state: SaveData, autoSaved: boolean) => void;
@@ -225,14 +226,19 @@ export class GameStateStore {
     return this.get();
   }
 
-  public loadCheckpoint(zone: ZoneId): SaveData {
+  public loadCheckpoint(zone: ZoneId, allowUnreached = false): SaveData {
     const loaded = this.loadFromStorage();
     if (loaded) {
       this.state = loaded;
       this.persisted = true;
     }
     const reached = this.getReachedZones();
-    const targetZone = reached.includes(zone) ? zone : this.state.currentZone;
+    const targetZone =
+      allowUnreached && VALID_ZONES.has(zone)
+        ? zone
+        : reached.includes(zone)
+          ? zone
+          : this.state.currentZone;
     const targetIndex = ZONE_ORDER.indexOf(targetZone);
     const snapshot = this.get();
     const filteredFlags: Record<string, boolean> = {};
@@ -246,7 +252,7 @@ export class GameStateStore {
     return {
       ...snapshot,
       currentZone: targetZone,
-      hasRightHand: targetIndex > zone4Index ? snapshot.hasRightHand : false,
+      hasRightHand: targetIndex > zone4Index ? (allowUnreached ? true : snapshot.hasRightHand) : false,
       collectedTapes: targetIndex === 0 ? [] : snapshot.collectedTapes,
       flags: filteredFlags,
     };

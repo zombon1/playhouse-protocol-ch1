@@ -8,6 +8,8 @@ export const BLAST_DOOR_1_ID = 'blast-door-1';
 export const BLAST_DOOR_2_ID = 'blast-door-2';
 export const NEAR_MISS_1_ID = 'vent-near-miss-1';
 export const NEAR_MISS_2_ID = 'vent-near-miss-2';
+export const CATWALK_CRATE_LEFT_ID = 'catwalk-crate-left';
+export const CATWALK_CRATE_RIGHT_ID = 'catwalk-crate-right';
 
 const VENT_DOOR_X = 9.0;
 const VENT_BEND_Z = -48.1;
@@ -114,8 +116,8 @@ export class ChaseDirector {
   public activeImpactDoorId: string | null = null;
 
   private jumpscareElapsed = 0;
-  private entryStartPos: { x: number; z: number } = { x: VENT_DOOR_X, z: VENT_BEND_Z };
-  private entryDistToDoor = 0;
+  private entryWaypoints: Array<{ x: number; z: number }> = [];
+  private entryPathLength = 0;
   private readonly doors = new Map<string, BlastDoorRuntime>();
   private readonly nearMisses = new Map<string, NearMissRuntime>();
   private readonly onEvent?: ChaseEventListener;
@@ -131,15 +133,12 @@ export class ChaseDirector {
     if (this.phase === 'ACTIVE') return false;
     this.resetToCheckpoint();
     if (entryFromPos) {
-      this.entryStartPos = { x: entryFromPos.x, z: entryFromPos.z };
-      this.entryDistToDoor = Math.hypot(
-        VENT_DOOR_X - entryFromPos.x,
-        VENT_BEND_Z - entryFromPos.z
-      );
-      this.monsterProgress = -(VENT_ENTRY_PATH_LEN + this.entryDistToDoor);
+      this.entryWaypoints = buildVentEntryWaypoints(entryFromPos);
+      this.entryPathLength = computePolylineLength(this.entryWaypoints);
+      this.monsterProgress = -(VENT_ENTRY_PATH_LEN + this.entryPathLength);
     } else {
-      this.entryStartPos = { x: VENT_DOOR_X, z: VENT_BEND_Z };
-      this.entryDistToDoor = 0;
+      this.entryWaypoints = [{ x: VENT_DOOR_X, z: VENT_BEND_Z }];
+      this.entryPathLength = 0;
     }
     this.phase = 'ACTIVE';
     this.monsterState = 'FERAL_CHASE';
@@ -208,17 +207,10 @@ export class ChaseDirector {
   }
 
   public getMonsterWorldPose(): MonsterWorldPose {
-    // Segment 1: Finishing Zone 5 sprint cleanly to the Escape Vent doorway (9.0, -48.1)
-    if (this.monsterProgress < -VENT_ENTRY_PATH_LEN && this.entryDistToDoor > 0.01) {
-      const remaining = -VENT_ENTRY_PATH_LEN - this.monsterProgress;
-      const t = Math.max(0, Math.min(1, 1 - remaining / this.entryDistToDoor));
-      const dx = VENT_DOOR_X - this.entryStartPos.x;
-      const dz = VENT_BEND_Z - this.entryStartPos.z;
-      return {
-        x: this.entryStartPos.x + dx * t,
-        z: this.entryStartPos.z + dz * t,
-        yaw: Math.atan2(dx, dz),
-      };
+    // Segment 1: Finishing Zone 4/5 sprint cleanly around obstacles to Escape Vent doorway (9.0, -48.1)
+    if (this.monsterProgress < -VENT_ENTRY_PATH_LEN && this.entryPathLength > 0.01) {
+      const traveled = this.entryPathLength - (-VENT_ENTRY_PATH_LEN - this.monsterProgress);
+      return samplePolyline(this.entryWaypoints, traveled);
     }
 
     // Segment 2: Rounding the Entry Bend Eastward (x: 9.0 -> 12.0 at z = -48.1)
@@ -488,7 +480,97 @@ export type Zone5AmbushState = 'LOCKED' | 'READY' | 'ACTIVE' | 'JUMPSCARE' | 'ES
 export type Zone5AmbushEvent = 'button_unlocked' | 'ambush_started' | 'ambush_jumpscare' | 'ambush_respawn' | 'escaped_to_vent';
 
 const AMBUSH_SPAWN = { x: 0, z: -71.2 };
-const AMBUSH_MACHINE_BOX = { minX: -3.5, maxX: 4.8, minZ: -58.0, maxZ: -54.0 };
+const AMBUSH_MACHINE_BOX = { minX: -3.6, maxX: 4.9, minZ: -58.0, maxZ: -54.0 };
+
+function segmentIntersectsBox(
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number,
+  box: { minX: number; maxX: number; minZ: number; maxZ: number }
+): boolean {
+  let tMin = 0;
+  let tMax = 1;
+  const dx = bx - ax;
+  const dz = bz - az;
+  for (const [p, d, min, max] of [
+    [ax, dx, box.minX, box.maxX],
+    [az, dz, box.minZ, box.maxZ],
+  ] as const) {
+    if (Math.abs(d) < 1e-6) {
+      if (p < min || p > max) return false;
+    } else {
+      let t1 = (min - p) / d;
+      let t2 = (max - p) / d;
+      if (t1 > t2) [t1, t2] = [t2, t1];
+      tMin = Math.max(tMin, t1);
+      tMax = Math.min(tMax, t2);
+      if (tMin > tMax) return false;
+    }
+  }
+  return true;
+}
+
+function buildVentEntryWaypoints(start: { x: number; z: number }): Array<{ x: number; z: number }> {
+  const door = { x: VENT_DOOR_X, z: VENT_BEND_Z };
+  const pts: Array<{ x: number; z: number }> = [{ x: start.x, z: start.z }];
+  if (start.z < -64.0) {
+    pts.push({ x: 0, z: -63.0 }, { x: 5.8, z: -56.0 });
+  } else if (start.z > -44.0) {
+    pts.push({ x: 0, z: -44.0 }, { x: 5.8, z: -48.1 });
+  } else if (segmentIntersectsBox(start.x, start.z, door.x, door.z, AMBUSH_MACHINE_BOX)) {
+    pts.push({ x: 5.8, z: start.z < -56.0 ? -56.0 : -53.2 });
+  }
+  pts.push(door);
+  return pts;
+}
+
+function computePolylineLength(pts: ReadonlyArray<{ x: number; z: number }>): number {
+  let total = 0;
+  for (let i = 1; i < pts.length; i++) {
+    total += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
+  }
+  return total;
+}
+
+function samplePolyline(
+  pts: ReadonlyArray<{ x: number; z: number }>,
+  distance: number
+): MonsterWorldPose {
+  if (pts.length < 2) {
+    const p = pts[0] ?? { x: VENT_DOOR_X, z: VENT_BEND_Z };
+    return { x: p.x, z: p.z, yaw: Math.PI / 2 };
+  }
+  let rem = Math.max(0, distance);
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1];
+    const b = pts[i];
+    const segLen = Math.hypot(b.x - a.x, b.z - a.z);
+    if (segLen < 1e-5) continue;
+    if (rem <= segLen || i === pts.length - 1) {
+      const t = Math.min(1, rem / segLen);
+      return {
+        x: a.x + (b.x - a.x) * t,
+        z: a.z + (b.z - a.z) * t,
+        yaw: Math.atan2(b.x - a.x, b.z - a.z),
+      };
+    }
+    rem -= segLen;
+  }
+  const last = pts[pts.length - 1];
+  return { x: last.x, z: last.z, yaw: Math.PI / 2 };
+}
+
+type AmbushRoom = 'tunnel' | 'zone5' | 'zone4' | 'zone2';
+const ROOM_ORDER: readonly AmbushRoom[] = ['tunnel', 'zone5', 'zone4', 'zone2'];
+const ROOM_DOOR_Z: readonly number[] = [-64.0, -44.0, -28.0];
+
+function getAmbushRoom(z: number): AmbushRoom {
+  if (z < -64.0) return 'tunnel';
+  if (z <= -44.0) return 'zone5';
+  if (z <= -28.0) return 'zone4';
+  return 'zone2';
+}
 
 export class Zone5AmbushController {
   public state: Zone5AmbushState = 'LOCKED';
@@ -553,19 +635,56 @@ export class Zone5AmbushController {
 
     let targetX = playerPos.x;
     let targetZ = playerPos.z;
-    // First exit cleanly through the North doorway (x = 0, z = -63.2) before steering across the hall
-    if (this.monsterPosition.z < -63.5) {
-      targetX = 0;
-      targetZ = Math.max(-63.2, playerPos.z);
-    } else if (
-      this.monsterPosition.z < AMBUSH_MACHINE_BOX.minZ &&
-      playerPos.z > AMBUSH_MACHINE_BOX.maxZ &&
-      this.monsterPosition.x > AMBUSH_MACHINE_BOX.minX &&
-      this.monsterPosition.x < AMBUSH_MACHINE_BOX.maxX
+    const mRoom = getAmbushRoom(this.monsterPosition.z);
+    const pRoom = getAmbushRoom(playerPos.z);
+    const mIdx = ROOM_ORDER.indexOf(mRoom);
+    const pIdx = ROOM_ORDER.indexOf(pRoom);
+
+    // Navigate cleanly through shared x = 0 doorways between Tunnel <-> Zone 5 <-> Zone 4 <-> Zone 2
+    if (mIdx !== pIdx) {
+      const goingSouth = pIdx > mIdx;
+      const doorZ = ROOM_DOOR_Z[goingSouth ? mIdx : mIdx - 1];
+      const approachZ = goingSouth ? doorZ - 1.2 : doorZ + 1.2;
+      const crossZ = goingSouth ? doorZ + 1.2 : doorZ - 1.2;
+      // Align horizontally with the doorway center before crossing so Patches never catches on wall jambs
+      if (Math.abs(this.monsterPosition.x) > 0.85) {
+        targetX = 0;
+        targetZ = approachZ;
+      } else {
+        targetX = 0;
+        targetZ = crossZ;
+      }
+    }
+
+    // In Zone 5, steer symmetrically around the Make-A-Friend machine from any direction (N<->S or E<->W)
+    if (
+      mRoom === 'zone5' &&
+      segmentIntersectsBox(
+        this.monsterPosition.x,
+        this.monsterPosition.z,
+        targetX,
+        targetZ,
+        AMBUSH_MACHINE_BOX
+      )
     ) {
-      // Skirt smoothly around the Make-A-Friend machine on the player's nearer side
-      targetX = playerPos.x >= 0.5 ? AMBUSH_MACHINE_BOX.maxX + 0.8 : AMBUSH_MACHINE_BOX.minX - 0.8;
-      targetZ = -56.0;
+      const westX = AMBUSH_MACHINE_BOX.minX - 0.85;
+      const eastX = AMBUSH_MACHINE_BOX.maxX + 0.85;
+      const westCost =
+        Math.hypot(westX - this.monsterPosition.x, -56.0 - this.monsterPosition.z) +
+        Math.hypot(targetX - westX, targetZ - -56.0);
+      const eastCost =
+        Math.hypot(eastX - this.monsterPosition.x, -56.0 - this.monsterPosition.z) +
+        Math.hypot(targetX - eastX, targetZ - -56.0);
+      const sideX = eastCost <= westCost ? eastX : westX;
+      targetX = sideX;
+      // Move around the nearer corner first if still directly north/south of the machine
+      if (this.monsterPosition.z < AMBUSH_MACHINE_BOX.minZ) {
+        targetZ = Math.abs(this.monsterPosition.x - sideX) > 0.7 ? AMBUSH_MACHINE_BOX.minZ - 0.45 : -56.0;
+      } else if (this.monsterPosition.z > AMBUSH_MACHINE_BOX.maxZ) {
+        targetZ = Math.abs(this.monsterPosition.x - sideX) > 0.7 ? AMBUSH_MACHINE_BOX.maxZ + 0.45 : -56.0;
+      } else {
+        targetZ = targetZ < -56.0 ? AMBUSH_MACHINE_BOX.minZ - 0.5 : AMBUSH_MACHINE_BOX.maxZ + 0.5;
+      }
     }
 
     const dx = targetX - this.monsterPosition.x;
@@ -579,16 +698,28 @@ export class Zone5AmbushController {
       this.monsterYaw = Math.atan2(dx, dz);
     }
 
-    // Keep Patches strictly inside Zone 5 walls & outside the Make-A-Friend machine AABB
-    if (this.monsterPosition.z < -63.8) {
+    // Room-aware wall clamping (allows passing freely through x = 0 doorways while blocking solid walls)
+    const inDoorwayX = Math.abs(this.monsterPosition.x) <= 1.25;
+    if (this.monsterPosition.z < -64.0) {
       this.monsterPosition.x = Math.max(-1.4, Math.min(1.4, this.monsterPosition.x));
-    } else {
+      this.monsterPosition.z = Math.max(-72.2, this.monsterPosition.z);
+    } else if (this.monsterPosition.z <= -44.0) {
       const inEscapeDoorway = this.monsterPosition.z >= -49.1 && this.monsterPosition.z <= -47.1;
       this.monsterPosition.x = Math.max(
         -8.1,
         Math.min(inEscapeDoorway ? 8.9 : 8.1, this.monsterPosition.x)
       );
-      this.monsterPosition.z = Math.min(-44.8, this.monsterPosition.z);
+      if (!inDoorwayX) {
+        this.monsterPosition.z = Math.max(-63.4, Math.min(-44.6, this.monsterPosition.z));
+      }
+    } else if (this.monsterPosition.z <= -28.0) {
+      this.monsterPosition.x = Math.max(-7.1, Math.min(7.1, this.monsterPosition.x));
+      if (!inDoorwayX) {
+        this.monsterPosition.z = Math.max(-43.4, Math.min(-28.6, this.monsterPosition.z));
+      }
+    } else {
+      this.monsterPosition.x = Math.max(-6.1, Math.min(6.1, this.monsterPosition.x));
+      this.monsterPosition.z = Math.min(-13.0, this.monsterPosition.z);
     }
     if (
       this.monsterPosition.x > AMBUSH_MACHINE_BOX.minX &&
@@ -632,5 +763,143 @@ export class Zone5AmbushController {
     this.state = 'ESCAPED_TO_VENT';
     this.jumpscareElapsed = 0;
     this.jumpscareProgress = 0;
+  }
+}
+
+export type CatwalkPhase = 'IDLE' | 'WINDOW_ACTIVE' | 'FALLING' | 'CLEARED' | 'JUMPSCARE';
+
+export interface CatwalkConfig {
+  windowDuration: number;
+  fallDuration: number;
+  jumpscareDuration: number;
+}
+
+export type CatwalkEvent =
+  | { type: 'window_started' }
+  | { type: 'crate_pulled' }
+  | { type: 'fall_complete' }
+  | { type: 'jumpscare'; reason: 'missed_crate' }
+  | { type: 'respawn' };
+
+export type CatwalkEventListener = (event: CatwalkEvent) => void;
+
+export const DEFAULT_CATWALK_CONFIG: CatwalkConfig = {
+  windowDuration: 6.0,
+  fallDuration: 2.6,
+  jumpscareDuration: 1.65,
+};
+
+export class CatwalkFinaleController {
+  public readonly config: CatwalkConfig;
+  public phase: CatwalkPhase = 'IDLE';
+  public monsterState: MonsterState = 'VANISHED';
+  public windowRemaining = 0;
+  public fallProgress = 0;
+  public jumpscareProgress = 0;
+  public zone7Unlocked = false;
+  public cameraShakeIntensity = 0;
+
+  private jumpscareElapsed = 0;
+  private readonly onEvent?: CatwalkEventListener;
+
+  constructor(config: CatwalkConfig = DEFAULT_CATWALK_CONFIG, onEvent?: CatwalkEventListener) {
+    this.config = config;
+    this.onEvent = onEvent;
+  }
+
+  public start(): boolean {
+    if (this.phase !== 'IDLE') return false;
+    this.phase = 'WINDOW_ACTIVE';
+    this.monsterState = 'FERAL_CHASE';
+    this.windowRemaining = this.config.windowDuration;
+    this.fallProgress = 0;
+    this.jumpscareElapsed = 0;
+    this.jumpscareProgress = 0;
+    this.zone7Unlocked = false;
+    this.cameraShakeIntensity = 0.5;
+    this.onEvent?.({ type: 'window_started' });
+    return true;
+  }
+
+  public update(
+    dt: number,
+    leftTargetId: string | null,
+    rightTargetId: string | null
+  ): void {
+    if (dt <= 0) return;
+
+    if (this.phase === 'JUMPSCARE') {
+      this.jumpscareElapsed += dt;
+      this.jumpscareProgress = Math.min(1, this.jumpscareElapsed / this.config.jumpscareDuration);
+      this.cameraShakeIntensity = 1.0;
+      if (this.jumpscareElapsed >= this.config.jumpscareDuration) {
+        this.reset();
+        this.onEvent?.({ type: 'respawn' });
+      }
+      return;
+    }
+
+    if (this.phase === 'FALLING') {
+      this.fallProgress = Math.min(1, this.fallProgress + dt / Math.max(0.01, this.config.fallDuration));
+      this.cameraShakeIntensity = Math.max(0, this.cameraShakeIntensity - dt * 0.7);
+      if (this.fallProgress >= 1) {
+        this.phase = 'CLEARED';
+        this.monsterState = 'VANISHED';
+        this.zone7Unlocked = true;
+        this.cameraShakeIntensity = 0;
+        this.onEvent?.({ type: 'fall_complete' });
+      }
+      return;
+    }
+
+    this.cameraShakeIntensity = Math.max(0, this.cameraShakeIntensity - dt * 1.5);
+    if (this.phase !== 'WINDOW_ACTIVE') return;
+
+    const bothHandsOnCrate =
+      (leftTargetId === CATWALK_CRATE_LEFT_ID && rightTargetId === CATWALK_CRATE_RIGHT_ID) ||
+      (leftTargetId === CATWALK_CRATE_RIGHT_ID && rightTargetId === CATWALK_CRATE_LEFT_ID);
+
+    if (bothHandsOnCrate) {
+      this.phase = 'FALLING';
+      this.monsterState = 'CATWALK_FALL';
+      this.windowRemaining = 0;
+      this.fallProgress = 0;
+      this.zone7Unlocked = true;
+      this.cameraShakeIntensity = 1.0;
+      this.onEvent?.({ type: 'crate_pulled' });
+      return;
+    }
+
+    this.windowRemaining = Math.max(0, this.windowRemaining - dt);
+    if (this.windowRemaining <= 0) {
+      this.phase = 'JUMPSCARE';
+      this.monsterState = 'JUMPSCARE';
+      this.jumpscareElapsed = 0;
+      this.jumpscareProgress = 0;
+      this.cameraShakeIntensity = 1.0;
+      this.onEvent?.({ type: 'jumpscare', reason: 'missed_crate' });
+    }
+  }
+
+  public reset(): void {
+    this.phase = 'IDLE';
+    this.monsterState = 'VANISHED';
+    this.windowRemaining = 0;
+    this.fallProgress = 0;
+    this.jumpscareElapsed = 0;
+    this.jumpscareProgress = 0;
+    this.zone7Unlocked = false;
+    this.cameraShakeIntensity = 0;
+  }
+
+  public complete(): void {
+    this.phase = 'CLEARED';
+    this.monsterState = 'VANISHED';
+    this.windowRemaining = 0;
+    this.fallProgress = 1;
+    this.jumpscareElapsed = 0;
+    this.jumpscareProgress = 0;
+    this.zone7Unlocked = true;
+    this.cameraShakeIntensity = 0;
   }
 }

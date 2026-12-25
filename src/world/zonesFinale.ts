@@ -3,6 +3,9 @@ import {
   BLAST_DOOR_1_ID,
   BLAST_DOOR_2_ID,
   BlastDoorState,
+  CATWALK_CRATE_LEFT_ID,
+  CATWALK_CRATE_RIGHT_ID,
+  CatwalkPhase,
   DEFAULT_CHASE_CONFIG,
   NEAR_MISS_1_ID,
   NEAR_MISS_2_ID,
@@ -15,6 +18,9 @@ import { createHazardStripeTexture, createIndustrialMetalTexture } from './textu
 
 export const ZONE6_VENT_CENTER_X = 12.0;
 export const ZONE6_START_Z = DEFAULT_CHASE_CONFIG.startZ;
+export const ZONE6_EXIT_Z = ZONE6_START_Z - DEFAULT_CHASE_CONFIG.endProgress;
+export const ZONE6_CATWALK_CRATE_Z = ZONE6_EXIT_Z - 5.5;
+export const ZONE6_CATWALK_EXIT_Z = ZONE6_EXIT_Z - 14.0;
 
 const VENT_HALF_WIDTH = 1.6; // x: 10.4..13.6
 const VENT_LEFT_X = ZONE6_VENT_CENTER_X - VENT_HALF_WIDTH;
@@ -34,6 +40,7 @@ export interface Zone6VentChaseParts {
   setBlastDoorVisual: (id: string, state: BlastDoorState, dentAmount: number, impacting: boolean) => void;
   setNearMissVisual: (id: string, active: boolean, progress: number) => void;
   setExitBulkheadSealed: (sealed: boolean, time?: number) => void;
+  setCatwalkVisual: (phase: CatwalkPhase, fallProgress: number, windowRemaining: number, time: number) => void;
   setEmergencyLightsPulse: (time: number, chaseActive: boolean) => void;
   resetVisuals: () => void;
 }
@@ -310,19 +317,150 @@ export function buildZone6VentChase(
     [NEAR_MISS_2_ID, buildNearMissGrate(group, NEAR_MISS_2_ID, nm2Z, 'right', industrialMat)],
   ]);
 
-  // Catwalk exit staging chamber (z: exitZ-6..exitZ, x: 9..15, y: 0..4.5)
-  const chamberMidZ = exitZ - 3.0;
-  addBox(group, colliders, [6.0, 0.2, 6.0], [cx, -0.1, chamberMidZ], mats.floorMat, false);
-  addBox(group, colliders, [6.0, 0.2, 6.0], [cx, 4.6, chamberMidZ], mats.ceilingMat, false);
-  addBox(group, colliders, [1.4, 4.5, 0.3], [cx - 2.3, 2.25, exitZ], mats.wallMat);
-  addBox(group, colliders, [1.4, 4.5, 0.3], [cx + 2.3, 2.25, exitZ], mats.wallMat);
-  addBox(group, colliders, [3.2, 1.8, 0.3], [cx, 3.6, exitZ], mats.wallMat, false);
-  addBox(group, colliders, [0.3, 4.5, 6.2], [cx - 3.0, 2.25, chamberMidZ], mats.wallMat);
-  addBox(group, colliders, [0.3, 4.5, 6.2], [cx + 3.0, 2.25, chamberMidZ], mats.wallMat);
-  addBox(group, colliders, [6.2, 4.5, 0.3], [cx, 2.25, exitZ - 6.0], mats.wallMat);
-  group.add(createRoomSign('CATWALK EXIT', '#3fb950', [cx, 3.3, exitZ - 5.7], 0));
-  const exitLight = new THREE.PointLight(0x58d68d, 2.2, 16, 1.3);
-  exitLight.position.set(cx, 3.8, chamberMidZ);
+  // Catwalk Abyss Chasm (z: exitZ-18..exitZ, x: cx-7..cx+7, y: -14..7.5)
+  const abyssMat = new THREE.MeshStandardMaterial({ color: 0x090c12, roughness: 0.96 });
+  const fogMat = new THREE.MeshBasicMaterial({ color: 0x101722, transparent: true, opacity: 0.88 });
+  const pipeMat = new THREE.MeshStandardMaterial({ color: 0x3b4452, roughness: 0.55, metalness: 0.65 });
+  const chasmMidZ = exitZ - 9.0;
+  addBox(group, colliders, [14.0, 0.3, 18.0], [cx, -14.0, chasmMidZ], abyssMat, false);
+  addBox(group, colliders, [14.0, 0.2, 18.0], [cx, 7.6, chasmMidZ], mats.ceilingMat, false);
+  addBox(group, colliders, [0.3, 21.6, 18.0], [cx - 7.0, -3.2, chasmMidZ], abyssMat, false);
+  addBox(group, colliders, [0.3, 21.6, 18.0], [cx + 7.0, -3.2, chasmMidZ], abyssMat, false);
+  // South chasm wall flanking the vent exit
+  addBox(group, colliders, [5.4, 21.6, 0.3], [cx - 4.3, -3.2, exitZ], mats.wallMat, false);
+  addBox(group, colliders, [5.4, 21.6, 0.3], [cx + 4.3, -3.2, exitZ], mats.wallMat, false);
+  addBox(group, colliders, [3.2, 4.9, 0.3], [cx, 5.15, exitZ], mats.wallMat, false);
+  addBox(group, colliders, [3.2, 14.0, 0.3], [cx, -7.0, exitZ], abyssMat, false);
+
+  const fogSheet = new THREE.Mesh(new THREE.PlaneGeometry(13.6, 17.6), fogMat);
+  fogSheet.rotation.x = -Math.PI / 2;
+  fogSheet.position.set(cx, -11.2, chasmMidZ);
+  group.add(fogSheet);
+
+  // Lower industrial pipes crossing the abyss for Patches' fall sequence
+  for (const [py, pz, rx] of [
+    [-2.8, ZONE6_CATWALK_CRATE_Z + 0.4, 0.08],
+    [-5.4, ZONE6_CATWALK_CRATE_Z - 0.8, -0.06],
+    [-8.2, ZONE6_CATWALK_CRATE_Z + 0.2, 0.05],
+    [-10.6, ZONE6_CATWALK_CRATE_Z - 0.5, -0.04],
+  ] as const) {
+    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 13.6, 12), pipeMat);
+    pipe.rotation.z = Math.PI / 2 + rx;
+    pipe.position.set(cx, py, pz);
+    group.add(pipe);
+  }
+
+  // Catwalk Bridge Deck (z: ZONE6_CATWALK_EXIT_Z..exitZ, x: cx-1.7..cx+1.7)
+  addBox(group, colliders, [3.4, 0.22, 3.5], [cx, -0.11, exitZ - 1.75], industrialMat, false);
+  addBox(group, colliders, [3.4, 0.22, 6.5], [cx, -0.11, ZONE6_CATWALK_EXIT_Z + 3.25], industrialMat, false);
+
+  // Breakaway Mid-Catwalk Planks directly beneath the suspended crate (z: exitZ-7.5..exitZ-3.5)
+  const breakawaySouth = new THREE.Group();
+  breakawaySouth.position.set(cx, -0.11, exitZ - 3.5);
+  const southPlank = new THREE.Mesh(new THREE.BoxGeometry(3.36, 0.22, 2.0), hazardMat);
+  southPlank.position.z = -1.0;
+  breakawaySouth.add(southPlank);
+  group.add(breakawaySouth);
+
+  const breakawayNorth = new THREE.Group();
+  breakawayNorth.position.set(cx, -0.11, exitZ - 7.5);
+  const northPlank = new THREE.Mesh(new THREE.BoxGeometry(3.36, 0.22, 2.0), hazardMat);
+  northPlank.position.z = 1.0;
+  breakawayNorth.add(northPlank);
+  group.add(breakawayNorth);
+
+  // Catwalk Guardrails & Colliders along West and East edges
+  const catwalkLen = exitZ - ZONE6_CATWALK_EXIT_Z;
+  const catwalkMidZ = (exitZ + ZONE6_CATWALK_EXIT_Z) * 0.5;
+  addBox(group, colliders, [0.14, 1.05, catwalkLen], [cx - 1.72, 0.52, catwalkMidZ], industrialMat, false);
+  addBox(group, colliders, [0.14, 1.05, catwalkLen], [cx + 1.72, 0.52, catwalkMidZ], industrialMat, false);
+  colliders.push(
+    { minX: cx - 1.9, maxX: cx - 1.62, minY: 0, maxY: 3.0, minZ: ZONE6_CATWALK_EXIT_Z, maxZ: exitZ },
+    { minX: cx + 1.62, maxX: cx + 1.9, minY: 0, maxY: 3.0, minZ: ZONE6_CATWALK_EXIT_Z, maxZ: exitZ }
+  );
+
+  // Overhead Gantry Beam + Hoist Chains + Suspended Heavy Crate with Dual GrabPack Pull Handles
+  const crateRestY = 4.1;
+  addBox(group, colliders, [13.6, 0.36, 0.6], [cx, 7.25, ZONE6_CATWALK_CRATE_Z], industrialMat, false);
+  const chainMat = new THREE.MeshStandardMaterial({ color: 0x566070, roughness: 0.4, metalness: 0.85 });
+  const chainLeft = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.4, 8), chainMat);
+  chainLeft.position.set(cx - 0.9, 5.95, ZONE6_CATWALK_CRATE_Z);
+  const chainRight = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.4, 8), chainMat);
+  chainRight.position.set(cx + 0.9, 5.95, ZONE6_CATWALK_CRATE_Z);
+  group.add(chainLeft, chainRight);
+
+  const crateGroup = new THREE.Group();
+  crateGroup.position.set(cx, crateRestY, ZONE6_CATWALK_CRATE_Z);
+  const crateBody = new THREE.Mesh(new THREE.BoxGeometry(2.5, 1.5, 2.0), industrialMat);
+  const crateBandTop = new THREE.Mesh(new THREE.BoxGeometry(2.54, 0.18, 2.04), hazardMat);
+  crateBandTop.position.y = 0.55;
+  const crateBandBot = new THREE.Mesh(new THREE.BoxGeometry(2.54, 0.18, 2.04), hazardMat);
+  crateBandBot.position.y = -0.55;
+  crateGroup.add(crateBody, crateBandTop, crateBandBot);
+
+  const crateLeftLedMat = new THREE.MeshStandardMaterial({
+    color: 0x2f81f7, emissive: 0x2f81f7, emissiveIntensity: 1.4, roughness: 0.25,
+  });
+  const crateRightLedMat = new THREE.MeshStandardMaterial({
+    color: 0xff4d4d, emissive: 0xff4d4d, emissiveIntensity: 1.4, roughness: 0.25,
+  });
+  const leftHandleMount = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.36, 0.2), industrialMat);
+  leftHandleMount.name = CATWALK_CRATE_LEFT_ID;
+  leftHandleMount.position.set(-0.78, -0.78, -0.96);
+  const leftHandleBar = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.22, 0.28), crateLeftLedMat);
+  leftHandleBar.name = CATWALK_CRATE_LEFT_ID;
+  leftHandleBar.position.set(-0.78, -0.92, -1.04);
+
+  const rightHandleMount = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.36, 0.2), industrialMat);
+  rightHandleMount.name = CATWALK_CRATE_RIGHT_ID;
+  rightHandleMount.position.set(0.78, -0.78, -0.96);
+  const rightHandleBar = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.22, 0.28), crateRightLedMat);
+  rightHandleBar.name = CATWALK_CRATE_RIGHT_ID;
+  rightHandleBar.position.set(0.78, -0.92, -1.04);
+
+  crateGroup.add(leftHandleMount, leftHandleBar, rightHandleMount, rightHandleBar);
+  interactables.push(leftHandleMount, leftHandleBar, rightHandleMount, rightHandleBar);
+  group.add(crateGroup);
+
+  const crateLight = new THREE.PointLight(0xffb84d, 2.4, 16, 1.3);
+  crateLight.position.set(cx, 5.4, ZONE6_CATWALK_CRATE_Z - 1.5);
+  group.add(crateLight);
+
+  // North Catwalk Wall + Zone 7 Gate + Parlor Landing (z: ZONE6_CATWALK_EXIT_Z-4..ZONE6_CATWALK_EXIT_Z)
+  const z7GateZ = ZONE6_CATWALK_EXIT_Z;
+  addBox(group, colliders, [5.5, 21.6, 0.3], [cx - 4.25, -3.2, z7GateZ], mats.wallMat, false);
+  addBox(group, colliders, [5.5, 21.6, 0.3], [cx + 4.25, -3.2, z7GateZ], mats.wallMat, false);
+  addBox(group, colliders, [3.0, 4.6, 0.3], [cx, 5.3, z7GateZ], mats.wallMat, false);
+  addBox(group, colliders, [3.0, 14.0, 0.3], [cx, -7.0, z7GateZ], abyssMat, false);
+  group.add(createRoomSign('PARLOR // ZONE 7', '#3fb950', [cx, 3.65, z7GateZ + 0.24], 0));
+
+  const zone7Gate = new THREE.Group();
+  zone7Gate.position.set(cx, 1.5, z7GateZ);
+  const z7GatePanel = new THREE.Mesh(new THREE.BoxGeometry(2.96, 3.0, 0.22), industrialMat);
+  const z7GateStripe = new THREE.Mesh(new THREE.BoxGeometry(2.98, 0.24, 0.24), hazardMat);
+  z7GateStripe.position.y = -1.26;
+  zone7Gate.add(z7GatePanel, z7GateStripe);
+  group.add(zone7Gate);
+
+  const zone7GateCollider: AABB = {
+    minX: cx - 1.5,
+    maxX: cx + 1.5,
+    minY: 0,
+    maxY: 3.0,
+    minZ: z7GateZ - 0.16,
+    maxZ: z7GateZ + 0.16,
+  };
+  colliders.push(zone7GateCollider);
+
+  // Zone 7 Parlor Entry Landing (z: z7GateZ-4..z7GateZ, x: cx-3..cx+3)
+  const z7LandingMidZ = z7GateZ - 2.0;
+  addBox(group, colliders, [6.0, 0.2, 4.0], [cx, -0.1, z7LandingMidZ], mats.floorMat, false);
+  addBox(group, colliders, [6.0, 0.2, 4.0], [cx, 4.2, z7LandingMidZ], mats.ceilingMat, false);
+  addBox(group, colliders, [0.3, 4.2, 4.2], [cx - 3.0, 2.1, z7LandingMidZ], mats.wallMat);
+  addBox(group, colliders, [0.3, 4.2, 4.2], [cx + 3.0, 2.1, z7LandingMidZ], mats.wallMat);
+  addBox(group, colliders, [6.2, 4.2, 0.3], [cx, 2.1, z7GateZ - 4.0], mats.wallMat);
+  const exitLight = new THREE.PointLight(0xffd28a, 2.2, 16, 1.3);
+  exitLight.position.set(cx, 3.5, z7LandingMidZ);
   group.add(exitLight);
 
   // Heavy Emergency Containment Bulkhead with reinforced upper viewing bars at vent exit (z = exitZ)
@@ -436,10 +574,47 @@ export function buildZone6VentChase(
     bulkheadLight.intensity = sealed ? 1.8 + slamBeat * 2.2 : 0;
   };
 
+  const setCatwalkVisual = (
+    phase: CatwalkPhase,
+    fallProgress: number,
+    windowRemaining: number,
+    time: number
+  ): void => {
+    const isFalling = phase === 'FALLING';
+    const isCleared = phase === 'CLEARED';
+    const dropped = isFalling || isCleared;
+
+    // Crate drops rapidly from ceiling gantry down through the breakaway catwalk into the abyss
+    const dropT = isCleared ? 1 : isFalling ? Math.min(1, fallProgress * 1.35) : 0;
+    crateGroup.position.set(cx, crateRestY - dropT * dropT * 16.5, ZONE6_CATWALK_CRATE_Z);
+    crateGroup.rotation.set(dropT * 0.45, 0, dropT * 0.25);
+    crateGroup.visible = !isCleared;
+    chainLeft.visible = !dropped;
+    chainRight.visible = !dropped;
+
+    // Breakaway catwalk planks snap downward as the crate smashes through
+    const plankT = isCleared ? 1 : isFalling ? Math.min(1, Math.max(0, (fallProgress - 0.14) / 0.35)) : 0;
+    breakawaySouth.rotation.x = plankT * 1.25;
+    breakawayNorth.rotation.x = -plankT * 1.25;
+
+    // Handle LEDs pulse urgently during the 6-second pull window
+    const urgency = phase === 'WINDOW_ACTIVE' ? 1.5 + Math.abs(Math.sin(time * (6 + (6 - windowRemaining)))) * 1.4 : 0.7;
+    crateLeftLedMat.emissiveIntensity = urgency;
+    crateRightLedMat.emissiveIntensity = urgency;
+    crateLight.intensity = phase === 'WINDOW_ACTIVE' ? 3.2 : 1.6;
+
+    // Zone 7 gate opens smoothly once the crate drops, unlocking the path to Zone 7
+    const gateT = isCleared ? 1 : isFalling ? Math.min(1, fallProgress * 1.2) : 0;
+    zone7Gate.position.y = 1.5 + gateT * 3.1;
+    zone7GateCollider.minY = gateT >= 0.85 ? 3.1 : 0;
+    zone7GateCollider.maxY = gateT >= 0.85 ? 6.1 : 3.0;
+  };
+
   const resetVisuals = (): void => {
     for (const id of blastDoors.keys()) setBlastDoorVisual(id, 'OPEN', 0, false);
     for (const id of nearMisses.keys()) setNearMissVisual(id, false, 0);
     setExitBulkheadSealed(false, 0);
+    setCatwalkVisual('IDLE', 0, 0, 0);
     chasePatchesRig.root.visible = false;
     jumpscareLight.intensity = 0;
   };
@@ -451,6 +626,7 @@ export function buildZone6VentChase(
     setBlastDoorVisual,
     setNearMissVisual,
     setExitBulkheadSealed,
+    setCatwalkVisual,
     setEmergencyLightsPulse: (time, chaseActive) => {
       emergencyLights.forEach((l, i) => {
         l.intensity = chaseActive ? 1.1 + Math.abs(Math.sin(time * 5.2 + i * 0.9)) * 1.3 : 1.0;
