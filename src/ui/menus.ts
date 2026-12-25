@@ -1,7 +1,7 @@
 import { SETTINGS_BOUNDS, SettingsStore } from '../state/settings';
 import { SettingsState, ZoneId } from '../types/game';
 
-export type MenuScreen = 'title' | 'paused' | 'settings' | 'checkpoints' | 'playing';
+export type MenuScreen = 'title' | 'paused' | 'settings' | 'checkpoints' | 'playing' | 'victory';
 export type JumpscareOverlayMode = 'hidden' | 'lunge' | 'static';
 
 export interface CheckpointOption {
@@ -75,6 +75,14 @@ const MENU_CSS = `
   background: rgba(12, 10, 14, 0.92); color: #ff8080; font-size: 14px; letter-spacing: 2px;
 }
 #jumpscare-overlay.static .jumpscare-label { display: block; }
+.victory-quote {
+  font-size: 13px; line-height: 1.55; color: #f0d7a7; padding: 12px 14px;
+  border-left: 2px solid #d4a11e; background: rgba(212, 161, 30, 0.08);
+  margin-bottom: 16px;
+}
+.victory-stats {
+  font-size: 12px; letter-spacing: 1px; color: #8b949e; margin-bottom: 20px;
+}
 `;
 
 export class MenuController {
@@ -100,6 +108,8 @@ export class MenuController {
   private settingsPanel!: HTMLDivElement;
   private checkpointsPanel!: HTMLDivElement;
   private checkpointsList!: HTMLDivElement;
+  private victoryPanel!: HTMLDivElement;
+  private victoryStats!: HTMLDivElement;
   private continueBtn!: HTMLButtonElement;
   private checkpointsBtn!: HTMLButtonElement;
   private playBtn!: HTMLButtonElement;
@@ -140,6 +150,12 @@ export class MenuController {
     this.pausePanel.style.display = next === 'paused' ? 'block' : 'none';
     this.settingsPanel.style.display = next === 'settings' ? 'block' : 'none';
     this.checkpointsPanel.style.display = next === 'checkpoints' ? 'block' : 'none';
+    this.victoryPanel.style.display = next === 'victory' ? 'block' : 'none';
+  }
+
+  public showVictory(tapesCollected: number, totalTapes: number): void {
+    this.victoryStats.textContent = `VHS TAPES RECOVERED: ${tapesCollected} / ${totalTapes}`;
+    this.setScreen('victory');
   }
 
   public openSettings(from: 'title' | 'paused'): void {
@@ -261,7 +277,26 @@ export class MenuController {
       </div>
     `;
 
-    this.overlay.append(this.titlePanel, this.pausePanel, this.settingsPanel, this.checkpointsPanel);
+    this.victoryPanel = document.createElement('div');
+    this.victoryPanel.className = 'menu-panel';
+    this.victoryPanel.innerHTML = `
+      <div class="menu-title" style="color: #f0c96a">CHAPTER 1 COMPLETE</div>
+      <div class="menu-subtitle">PLAYHOUSE PROTOCOL // THE PARLOR DISPLAY CASE</div>
+      <div class="victory-quote">"You opened my case... Now the real factory wakes up."</div>
+      <div class="victory-stats" id="victory-stats">VHS TAPES RECOVERED: 0 / 3</div>
+      <div class="menu-actions">
+        <button class="menu-btn primary" data-action="victory-replay">Play Again</button>
+        <button class="menu-btn" data-action="victory-title">Title Screen</button>
+      </div>
+    `;
+
+    this.overlay.append(
+      this.titlePanel,
+      this.pausePanel,
+      this.settingsPanel,
+      this.checkpointsPanel,
+      this.victoryPanel
+    );
     this.bindPanelEvents();
   }
 
@@ -279,6 +314,7 @@ export class MenuController {
     this.checkpointsBtn = this.titlePanel.querySelector('[data-action="checkpoints"]') as HTMLButtonElement;
     this.playBtn = this.titlePanel.querySelector('[data-action="play"]') as HTMLButtonElement;
     this.checkpointsList = this.checkpointsPanel.querySelector('#checkpoints-list') as HTMLDivElement;
+    this.victoryStats = this.victoryPanel.querySelector('#victory-stats') as HTMLDivElement;
     this.continueBtn.addEventListener('click', () => {
       this.callbacks.onContinue?.();
     });
@@ -301,6 +337,13 @@ export class MenuController {
       this.openSettings('paused');
     });
     this.pausePanel.querySelector('[data-action="to-title"]')?.addEventListener('click', () => {
+      this.setScreen('title');
+      this.callbacks.onReturnToTitle?.();
+    });
+    this.victoryPanel.querySelector('[data-action="victory-replay"]')?.addEventListener('click', () => {
+      this.callbacks.onPlay();
+    });
+    this.victoryPanel.querySelector('[data-action="victory-title"]')?.addEventListener('click', () => {
       this.setScreen('title');
       this.callbacks.onReturnToTitle?.();
     });

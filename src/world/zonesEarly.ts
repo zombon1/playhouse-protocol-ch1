@@ -338,11 +338,11 @@ export function buildZone2Rotunda(
   patchesRig.root.position.set(0, 0.8, -19);
   group.add(patchesRig.root);
 
-  // Main locked corridor gate on the north Rotunda wall (z = -25.72)
+  // Main locked corridor gate on the north Rotunda wall (z = -25.68, flush against -25.80 wall)
   const gateFrameMat = new THREE.MeshStandardMaterial({ color: 0x20252e, metalness: 0.7, roughness: 0.4 });
-  addBox(group, colliders, [2.8, 0.25, 0.24], [0, 2.95, -25.72], gateFrameMat, false);
-  addBox(group, colliders, [0.22, 3.0, 0.24], [-1.3, 1.5, -25.72], gateFrameMat, false);
-  addBox(group, colliders, [0.22, 3.0, 0.24], [1.3, 1.5, -25.72], gateFrameMat, false);
+  addBox(group, colliders, [2.8, 0.25, 0.24], [0, 2.95, -25.68], gateFrameMat, false);
+  addBox(group, colliders, [0.22, 2.82, 0.24], [-1.3, 1.41, -25.68], gateFrameMat, false);
+  addBox(group, colliders, [0.22, 2.82, 0.24], [1.3, 1.41, -25.68], gateFrameMat, false);
   const rotundaGateMesh = new THREE.Group();
   rotundaGateMesh.position.set(0, 0, -25.72);
   for (let i = -2; i <= 2; i++) {
@@ -482,7 +482,7 @@ export function buildZone3PowerRoom(
   const poleRingMats = new Map<string, THREE.MeshStandardMaterial>();
   for (const pole of ZONE3_CIRCUIT_CONFIG.poles) {
     addBox(group, colliders, [0.44, 0.12, 0.44], [pole.position.x, 0.06, pole.position.z], industrialMat, false);
-    addBox(group, colliders, [0.22, 2.5, 0.22], [pole.position.x, 1.25, pole.position.z], industrialMat);
+    addBox(group, colliders, [0.22, 2.38, 0.22], [pole.position.x, 1.31, pole.position.z], industrialMat);
     const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.14, 10), industrialMat);
     cap.position.set(pole.position.x, 2.55, pole.position.z);
     group.add(cap);

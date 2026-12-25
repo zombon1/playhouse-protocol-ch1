@@ -369,3 +369,95 @@ export function createVhsLabelTexture(title: string, accentHex: string): THREE.T
 
   return new THREE.CanvasTexture(ctx.canvas);
 }
+
+export function createVictorianWallpaperTexture(): THREE.Texture {
+  const ctx = createCanvas2D(256, 256);
+  if (!ctx) return new THREE.Texture();
+
+  // Warm dusty rose / cream Victorian wallpaper base
+  ctx.fillStyle = '#3c262d';
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Subtle vertical damask stripes
+  ctx.fillStyle = '#472d36';
+  for (let x = 0; x < 256; x += 32) {
+    ctx.fillRect(x, 0, 14, 184);
+  }
+
+  // Stylized floral medallions in alternating rows
+  for (let row = 0; row < 3; row++) {
+    for (let col = 0; col < 4; col++) {
+      const fx = col * 64 + (row % 2 === 0 ? 32 : 0);
+      const fy = 28 + row * 56;
+      ctx.fillStyle = '#7d4d59';
+      for (let p = 0; p < 6; p++) {
+        const a = (p / 6) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.arc(fx + Math.cos(a) * 8, fy + Math.sin(a) * 8, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#c8a66a';
+      ctx.beginPath();
+      ctx.arc(fx, fy, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Gold molding rail + dark mahogany wainscot paneling
+  ctx.fillStyle = '#9f7f44';
+  ctx.fillRect(0, 182, 256, 6);
+  ctx.fillStyle = '#241612';
+  ctx.fillRect(0, 188, 256, 68);
+  ctx.strokeStyle = '#3b241c';
+  ctx.lineWidth = 3;
+  for (let x = 10; x < 256; x += 64) {
+    ctx.strokeRect(x, 198, 44, 46);
+  }
+
+  const tex = new THREE.CanvasTexture(ctx.canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.repeat.set(4, 1);
+  return tex;
+}
+
+export function createParlorCarpetTexture(): THREE.Texture {
+  const ctx = createCanvas2D(256, 256);
+  if (!ctx) return new THREE.Texture();
+
+  // Deep burgundy woven Victorian parlor carpet
+  ctx.fillStyle = '#3a1720';
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Ornate gold & cream diamond filigree
+  ctx.strokeStyle = 'rgba(196, 158, 92, 0.35)';
+  ctx.lineWidth = 3;
+  for (let y = 0; y < 256; y += 64) {
+    for (let x = 0; x < 256; x += 64) {
+      ctx.beginPath();
+      ctx.moveTo(x + 32, y + 6);
+      ctx.lineTo(x + 58, y + 32);
+      ctx.lineTo(x + 32, y + 58);
+      ctx.lineTo(x + 6, y + 32);
+      ctx.closePath();
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(214, 178, 114, 0.24)';
+      ctx.beginPath();
+      ctx.arc(x + 32, y + 32, 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Subtle woven fabric grain
+  for (let y = 0; y < 256; y += 4) {
+    ctx.fillStyle = y % 8 === 0 ? 'rgba(255,220,210,0.03)' : 'rgba(0,0,0,0.08)';
+    ctx.fillRect(0, y, 256, 2);
+  }
+
+  const tex = new THREE.CanvasTexture(ctx.canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(4, 5);
+  return tex;
+}

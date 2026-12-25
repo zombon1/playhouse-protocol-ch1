@@ -16,7 +16,11 @@ import { createFeralPupRig, createPatchesRig } from '../src/monster/patchesModel
 import { PlayerController } from '../src/core/player';
 import { GameStateStore } from '../src/state/store';
 import { buildLobbyRoom } from '../src/world/worldBuilder';
-import { ZONE6_VENT_CENTER_X } from '../src/world/zonesFinale';
+import {
+  ZONE6_CATWALK_CRATE_Z,
+  ZONE6_CATWALK_EXIT_Z,
+  ZONE6_VENT_CENTER_X,
+} from '../src/world/zonesFinale';
 
 describe('ChaseDirector (Slice 12: Zone 6 Vent Chase)', () => {
   it('starts in IDLE and transitions to ACTIVE with feral rubber-banded pursuit on start()', () => {
@@ -49,19 +53,23 @@ describe('ChaseDirector (Slice 12: Zone 6 Vent Chase)', () => {
     expect(farStep).toBeGreaterThan(nearStep);
   });
 
-  it('triggers both scripted near-miss scares at exact waypoint distances with camera shake', () => {
+  it('triggers both scripted near-miss scares ahead of their vent grates with camera shake', () => {
     const events: ChaseEvent[] = [];
     const director = new ChaseDirector(DEFAULT_CHASE_CONFIG, (e) => events.push(e));
     director.start();
 
     const [nm1, nm2] = DEFAULT_CHASE_CONFIG.nearMisses;
+    const nm1Trigger = nm1.progress - (nm1.triggerLead ?? 0);
+    const nm2Trigger = nm2.progress - (nm2.triggerLead ?? 0);
+    expect(nm1Trigger).toBeLessThan(nm1.progress);
+    expect(nm2Trigger).toBeLessThan(nm2.progress);
 
-    // Just before first waypoint: not triggered
-    director.update(0.1, nm1.progress - 0.1);
+    // Just before first lead-in threshold: not triggered
+    director.update(0.1, nm1Trigger - 0.1);
     expect(director.getNearMissState(nm1.id)?.triggered).toBe(false);
 
-    // At exact first waypoint distance: triggers near-miss #1
-    director.update(0.1, nm1.progress);
+    // Reaching lead-in threshold ahead of grate #1 triggers near-miss #1 before player passes it
+    director.update(0.1, nm1Trigger);
     expect(director.getNearMissState(nm1.id)?.triggered).toBe(true);
     expect(director.getNearMissState(nm1.id)?.active).toBe(true);
     expect(director.cameraShakeIntensity).toBeGreaterThan(0.5);
@@ -72,12 +80,12 @@ describe('ChaseDirector (Slice 12: Zone 6 Vent Chase)', () => {
     director.update(0.1, door1.progress);
     expect(director.slamBlastDoor(door1.id)).toBe(true);
 
-    // Just before second waypoint: not triggered
-    director.update(0.1, nm2.progress - 0.1);
+    // Just before second lead-in threshold: not triggered
+    director.update(0.1, nm2Trigger - 0.1);
     expect(director.getNearMissState(nm2.id)?.triggered).toBe(false);
 
-    // At exact second waypoint distance: triggers near-miss #2
-    director.update(0.1, nm2.progress);
+    // Reaching lead-in threshold ahead of grate #2 triggers near-miss #2
+    director.update(0.1, nm2Trigger);
     expect(director.getNearMissState(nm2.id)?.triggered).toBe(true);
     expect(events).toContainEqual({ type: 'near_miss', id: nm2.id, side: nm2.side });
 
@@ -560,5 +568,50 @@ describe('CatwalkFinaleController (Slice 13: Catwalk Crate Finale & Patches Fall
     store.transitionZone('zone7_ending');
     const z7Save = store.loadCheckpoint('zone7_ending');
     expect(z7Save.flags.catwalkCrateDropped).toBe(true);
+  });
+
+  it('seals Zone 5 south corner walls and blocks walking through Zone 7 flanking walls', () => {
+    const world = buildLobbyRoom(new THREE.Scene());
+    const walkSouth = {
+      forward: false,
+      backward: true,
+      left: false,
+      right: false,
+      sprint: false,
+      crouch: false,
+      mouseDeltaX: 0,
+      mouseDeltaY: 0,
+      pointerLocked: true,
+    };
+
+    // Zone 5 east/west south corners (x = ±8.5 at z = -44) must block walking South into the void
+    for (const cornerX of [-8.5, 8.5]) {
+      const p = new PlayerController({ x: cornerX, y: 1.7, z: -45.2 });
+      for (let i = 0; i < 60; i++) {
+        p.update(1 / 60, walkSouth, world.colliders);
+      }
+      expect(p.position.z).toBeLessThan(-44.1);
+    }
+
+    // Zone 7 Parlor flanking walls (x = cx ± 2.2 at z = ZONE6_CATWALK_EXIT_Z) must block walking South through the wall
+    for (const wallX of [ZONE6_VENT_CENTER_X - 2.2, ZONE6_VENT_CENTER_X + 2.2]) {
+      const p = new PlayerController({ x: wallX, y: 1.7, z: ZONE6_CATWALK_EXIT_Z - 1.2 });
+      for (let i = 0; i < 60; i++) {
+        p.update(1 / 60, walkSouth, world.colliders);
+      }
+      expect(p.position.z).toBeLessThan(ZONE6_CATWALK_EXIT_Z - 0.1);
+    }
+
+    // Broken catwalk chasm gap must block walking South over the void once the crate drops
+    world.zone6.setCatwalkVisual('CLEARED', 1, 0, 1);
+    const northDeckPlayer = new PlayerController({
+      x: ZONE6_VENT_CENTER_X,
+      y: 1.7,
+      z: ZONE6_CATWALK_CRATE_Z - 3.0,
+    });
+    for (let i = 0; i < 90; i++) {
+      northDeckPlayer.update(1 / 60, walkSouth, world.colliders);
+    }
+    expect(northDeckPlayer.position.z).toBeLessThan(ZONE6_CATWALK_CRATE_Z - 2.0);
   });
 });

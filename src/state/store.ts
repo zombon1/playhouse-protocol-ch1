@@ -57,6 +57,9 @@ export const FLAG_ZONE_MAP: Readonly<Record<string, ZoneId>> = {
   assemblyToyPlaced: 'zone5_assembly',
   zone6ChaseEscaped: 'zone6_vent_chase',
   catwalkCrateDropped: 'zone6_vent_chase',
+  finalTapePlayed: 'zone7_ending',
+  displayCaseOpened: 'zone7_ending',
+  chapter1Completed: 'zone7_ending',
 };
 
 export type GameStateListener = (state: SaveData, autoSaved: boolean) => void;

@@ -130,6 +130,7 @@ export class SecurityShutterDoor {
     this.collider.maxZ = this.closedCollider.maxZ;
     if (this.mesh) {
       this.mesh.position.y = this.closedY;
+      this.mesh.visible = true;
     }
   }
 
@@ -138,11 +139,15 @@ export class SecurityShutterDoor {
 
     this.openProgress = Math.min(1, this.openProgress + dt / this.openDuration);
     if (this.mesh) {
-      this.mesh.position.y = this.closedY + this.openProgress * this.openHeight;
+      // Tuck 4cm past the doorway header when fully open so the door bottom never Z-fights with the lintel
+      this.mesh.position.y = this.closedY + this.openProgress * (this.openHeight + 0.04);
     }
 
     if (this.openProgress >= 1) {
       this.state = 'OPEN';
+      if (this.mesh) {
+        this.mesh.visible = false;
+      }
       this.collider.minY = this.closedCollider.maxY;
       this.collider.maxY = this.closedCollider.maxY + this.openHeight;
       this.onEvent?.('opened');
@@ -198,7 +203,7 @@ export function buildLobbyRoom(
     [[5.1, 4, 0.4], [-3.65, 2, -6], wallMat],
     [[5.1, 4, 0.4], [3.65, 2, -6], wallMat],
     [[2.2, 1.2, 0.38], [0, 3.4, -6], lintelMat],
-    [[11.6, 4, 0.4], [0, 2, 6], wallMat],
+    [[12.4, 4, 0.4], [0, 2, 6], wallMat],
     // West wall with open archway into Gift Shop (z: -1.1..1.1, y: 0..2.8)
     [[0.4, 4, 4.7], [-6, 2, -3.45], wallMat],
     [[0.4, 4, 4.7], [-6, 2, 3.45], wallMat],

@@ -22,6 +22,7 @@ import {
   GREEN_VHS_TAPE,
   VhsPlayerController,
   VhsVoiceSynth,
+  ZONE1_VHS_TAPES,
 } from './mechanics/vhsPlayer';
 import { CeilingVentScareController, WireCircuitSolver } from './mechanics/wireCircuit';
 import {
@@ -65,11 +66,16 @@ import {
   ZONE5_EXIT_BUTTON_ID,
 } from './world/zonesMid';
 import {
+  FINAL_VHS_TAPE,
   ZONE6_CATWALK_CRATE_Z,
   ZONE6_CATWALK_EXIT_Z,
   ZONE6_EXIT_Z,
   ZONE6_START_Z,
   ZONE6_VENT_CENTER_X,
+  ZONE7_DISPLAY_CASE_ID,
+  ZONE7_VCR_ID,
+  ZONE7_VHS_TAPE_ID,
+  Zone7EndingController,
 } from './world/zonesFinale';
 
 const LEFT_ANCHOR_OFFSET = new THREE.Vector3(-0.34, -0.26, -0.55);
@@ -99,17 +105,28 @@ function getInteractPrompt(
   makeAFriend: MakeAFriendPuzzle,
   zone5Ambush: Zone5AmbushController,
   chaseDirector: ChaseDirector,
-  catwalkFinale: CatwalkFinaleController
+  catwalkFinale: CatwalkFinaleController,
+  zone7Ending: Zone7EndingController
 ): string | null {
   switch (id) {
     case 'vhs-tape-green':
       return vhs.hasTape(GREEN_VHS_TAPE.id) ? null : '[E] Pick up Green VHS Tape';
     case 'vhs-tape-blue':
       return vhs.hasTape(BLUE_VHS_TAPE.id) ? null : '[E] Pick up Blue VHS Tape';
+    case ZONE7_VHS_TAPE_ID:
+      return vhs.hasTape(FINAL_VHS_TAPE.id) ? null : '[E] Pick up Final VHS Tape (EXP-1006)';
     case 'vcr-green':
       return vhs.hasTapeForColor('green') ? '[E] Play Green VHS Tape' : 'Green VCR (Need Green VHS Tape)';
     case 'vcr-blue':
-      return vhs.hasTapeForColor('blue') ? '[E] Play Blue VHS Tape' : 'Blue VCR (Need Blue VHS Tape)';
+      return vhs.hasTape(BLUE_VHS_TAPE.id) ? '[E] Play Blue VHS Tape' : 'Blue VCR (Need Blue VHS Tape)';
+    case ZONE7_VCR_ID:
+      return vhs.hasTape(FINAL_VHS_TAPE.id)
+        ? '[E] Play Final VHS Tape'
+        : 'Parlor VCR (Find the Final VHS Tape on the Side Table)';
+    case ZONE7_DISPLAY_CASE_ID:
+      return zone7Ending.displayCaseState === 'CLOSED'
+        ? '[E] Open Illuminated Display Case'
+        : null;
     case 'grabpack-pickup':
       return grabPackEquipped ? null : '[E] Equip Blue Hand GrabPack';
     case POWER_ROOM_DOOR_LOCK_ID:
@@ -268,14 +285,19 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
   const catwalkFinale = new CatwalkFinaleController(DEFAULT_CATWALK_CONFIG, (event) => {
     if (event.type === 'window_started') {
       audio.playDoorImpact();
+      audio.playPowerOutage();
       if (statusBadge) {
-        statusBadge.textContent = 'CATWALK! GRAB BOTH OVERHEAD CRATE HANDLES (LMB + RMB) — 6.0s!';
+        statusBadge.textContent = 'BULKHEAD BREACHED! TURN AROUND & GRAB BOTH CRATE HANDLES (LMB + RMB) — 6.0s!';
       }
     } else if (event.type === 'crate_pulled') {
       audio.playBlastDoorSlam();
       audio.playPowerOutage();
       grabPack.retract();
       rightGrabPack.retract();
+      // Keep the player safely on the North deck outside the collapsing breakaway gap
+      if (player.position.z > ZONE6_CATWALK_CRATE_Z - 2.5) {
+        player.position.z = ZONE6_CATWALK_CRATE_Z - 2.5;
+      }
       gameStore.setFlag('catwalkCrateDropped', true);
       if (statusBadge) {
         statusBadge.textContent = 'CRATE DROPPED! PATCHES IS TUMBLING INTO THE ABYSS!';
@@ -326,7 +348,10 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
     } else if (event.type === 'escaped') {
       gameStore.setFlag('zone6ChaseEscaped', true);
       bulkheadBangTimer = 0;
-      catwalkFinale.start();
+      audio.playBlastDoorSlam();
+      if (statusBadge) {
+        statusBadge.textContent = 'VENT SEALED! RUN ACROSS THE CATWALK TO THE ZONE 7 GATE!';
+      }
     }
   });
   const zone5Ambush = new Zone5AmbushController((event) => {
@@ -616,10 +641,38 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
       }
     },
   });
-  const vhsPlayer = new VhsPlayerController(undefined, (event) => {
-    if (event === 'collect') vhsSynth.playTone(640, 0.1, 'triangle');
-    if (event === 'start') vhsSynth.playTone(320, 0.14, 'square');
-    if (event === 'missing_tape') vhsSynth.playTone(190, 0.16, 'sawtooth');
+  const vhsPlayer = new VhsPlayerController(
+    [...ZONE1_VHS_TAPES, FINAL_VHS_TAPE],
+    (event, tape) => {
+      if (event === 'collect') vhsSynth.playTone(640, 0.1, 'triangle');
+      if (event === 'start') {
+        vhsSynth.playTone(320, 0.14, 'square');
+        if (tape?.id === FINAL_VHS_TAPE.id) {
+          gameStore.setFlag('finalTapePlayed', true);
+        }
+      }
+      if (event === 'missing_tape') vhsSynth.playTone(190, 0.16, 'sawtooth');
+    }
+  );
+
+  const zone7Ending = new Zone7EndingController({ openDuration: 2.2 }, (event) => {
+    if (event === 'display_case_opened') {
+      audio.playShutterOpen(2.2);
+      gameStore.setFlag('displayCaseOpened', true);
+      if (statusBadge) {
+        statusBadge.textContent = 'DISPLAY CASE OPENING...';
+      }
+    } else if (event === 'chapter_complete') {
+      audio.playScanComplete();
+      gameStore.setFlag('chapter1Completed', true);
+      if (document.pointerLockElement === canvas && document.exitPointerLock) {
+        document.exitPointerLock();
+      }
+      menu.showVictory(vhsPlayer.getCollectedTapes().length, 3);
+      if (statusBadge) {
+        statusBadge.textContent = 'CHAPTER 1 COMPLETE // PLAYHOUSE PROTOCOL';
+      }
+    }
   });
 
   const allInteractables = [
@@ -720,6 +773,7 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
     vhsPlayer.reset(freshZone1 ? [] : save.collectedTapes);
     lobby.zone1.setTapeCollected('green', vhsPlayer.hasTape(GREEN_VHS_TAPE.id));
     lobby.zone1.setTapeCollected('blue', vhsPlayer.hasTape(BLUE_VHS_TAPE.id));
+    lobby.zone6.setZone7TapeCollected(vhsPlayer.hasTape(FINAL_VHS_TAPE.id));
     lobby.zone1.setGrabPackPickedUp(grabPackEquipped);
     if (freshZone1) {
       rotundaMonster.reset();
@@ -741,6 +795,7 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
       zone5Ambush.reset(false);
       chaseDirector.resetToCheckpoint();
       catwalkFinale.reset();
+      zone7Ending.reset();
       lobby.zone6.resetVisuals();
     } else {
       rotundaMonster.syncFromFlags(save.flags);
@@ -841,6 +896,8 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
       }
 
       lobby.zone6.resetVisuals();
+      zone7Ending.syncFromFlags(save.flags);
+      lobby.zone6.setZone7DisplayCaseOpen(zone7Ending.openProgress);
       if (save.currentZone === 'zone7_ending') {
         chaseDirector.complete();
         catwalkFinale.complete();
@@ -1019,10 +1076,17 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
     } else if (id === 'vhs-tape-blue' && vhsPlayer.collectTape(BLUE_VHS_TAPE.id)) {
       gameStore.collectTape(BLUE_VHS_TAPE.id);
       lobby.zone1.setTapeCollected('blue', true);
+    } else if (id === ZONE7_VHS_TAPE_ID && vhsPlayer.collectTape(FINAL_VHS_TAPE.id)) {
+      gameStore.collectTape(FINAL_VHS_TAPE.id);
+      lobby.zone6.setZone7TapeCollected(true);
     } else if (id === 'vcr-green') {
       vhsPlayer.insertIntoVcr('green');
     } else if (id === 'vcr-blue') {
-      vhsPlayer.insertIntoVcr('blue');
+      vhsPlayer.insertTapeById(BLUE_VHS_TAPE.id, BLUE_VHS_TAPE.color);
+    } else if (id === ZONE7_VCR_ID) {
+      vhsPlayer.insertTapeById(FINAL_VHS_TAPE.id, FINAL_VHS_TAPE.color);
+    } else if (id === ZONE7_DISPLAY_CASE_ID) {
+      zone7Ending.openDisplayCase();
     } else if (id.startsWith('keypad-') && !keypad.isUnlocked()) {
       keypad.press(id.replace('keypad-', '') as KeypadColor);
     } else if (id === 'grabpack-pickup' && !grabPackEquipped) {
@@ -1119,6 +1183,7 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
       }
       keypad.update(dt);
       vhsPlayer.update(dt);
+      zone7Ending.update(dt);
       const anyJumpscare =
         chaseDirector.phase === 'JUMPSCARE' ||
         zone5Ambush.state === 'JUMPSCARE' ||
@@ -1164,11 +1229,21 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
           ? -(Math.max(0, 12.0 - player.position.x) + Math.max(0, player.position.z - ZONE6_START_Z))
           : ZONE6_START_Z - player.position.z;
       chaseDirector.update(dt, ventProgress);
+      // Only breach the vent exit bulkhead and start the catwalk finale once the player
+      // has crossed onto the North catwalk deck past the breakaway section, so Patches
+      // emerges continuously from behind the bulkhead instead of teleporting onto the player.
+      if (
+        chaseDirector.phase === 'ESCAPED' &&
+        catwalkFinale.phase === 'IDLE' &&
+        player.position.z <= ZONE6_CATWALK_CRATE_Z - 2.2
+      ) {
+        catwalkFinale.start();
+      }
       const leftCrateTarget = grabPack.state === 'ATTACHED' ? grabPack.attachedTargetId : null;
       const rightCrateTarget = rightGrabPack.state === 'ATTACHED' ? rightGrabPack.attachedTargetId : null;
       catwalkFinale.update(dt, leftCrateTarget, rightCrateTarget);
       if (catwalkFinale.phase === 'WINDOW_ACTIVE' && statusBadge) {
-        statusBadge.textContent = `CATWALK! GRAB BOTH OVERHEAD CRATE HANDLES (LMB + RMB) — ${catwalkFinale.windowRemaining.toFixed(1)}s!`;
+        statusBadge.textContent = `BULKHEAD BREACHED! GRAB BOTH CRATE HANDLES (LMB + RMB) — ${catwalkFinale.windowRemaining.toFixed(1)}s!`;
       }
       if (
         catwalkFinale.zone7Unlocked &&
@@ -1340,15 +1415,34 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
       chaseLightTime
     );
     lobby.zone6.setEmergencyLightsPulse(chaseLightTime, chaseDirector.phase === 'ACTIVE');
+    lobby.zone6.setZone7DisplayCaseOpen(zone7Ending.openProgress);
+    lobby.zone6.setZone7SpotlightPulse(chaseLightTime, zone7Ending.displayCaseState !== 'CLOSED');
 
     if (isJumpscare) {
       const isStatic = jsProgress >= 0.65;
       menu.setJumpscareState(isStatic ? 'static' : 'lunge');
       if (isStatic) {
+        if (lobby.zone6.chasePatchesRig.root.parent !== lobby.group) {
+          lobby.group.add(lobby.zone6.chasePatchesRig.root);
+        }
+        if (lobby.zone6.jumpscareLight.parent !== lobby.group) {
+          lobby.group.add(lobby.zone6.jumpscareLight);
+        }
+        gameRenderer.setJumpscareOverlay(false);
         lobby.zone6.chasePatchesRig.root.visible = false;
         lobby.zone6.jumpscareLight.intensity = 0;
       } else {
         const rigRoot = lobby.zone6.chasePatchesRig.root;
+        // Render Patches and the strobe light in the dedicated depth-cleared overlay scene
+        // so facing a wall or prop never occludes the jumpscare or washes out the screen.
+        if (rigRoot.parent !== gameRenderer.jumpscareScene) {
+          gameRenderer.jumpscareScene.add(rigRoot);
+        }
+        if (lobby.zone6.jumpscareLight.parent !== gameRenderer.jumpscareScene) {
+          gameRenderer.jumpscareScene.add(lobby.zone6.jumpscareLight);
+        }
+        gameRenderer.setJumpscareOverlay(true);
+
         chasePatchesAnimator.update(menu.isPlaying() ? dt : 0, 'JUMPSCARE');
         gameRenderer.camera.updateMatrixWorld();
         gameRenderer.camera.getWorldDirection(aimDir);
@@ -1385,6 +1479,13 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
         lobby.zone6.jumpscareLight.intensity = 4.5 + Math.abs(Math.sin(chaseLightTime * 48)) * 4.5;
       }
     } else {
+      if (lobby.zone6.chasePatchesRig.root.parent !== lobby.group) {
+        lobby.group.add(lobby.zone6.chasePatchesRig.root);
+      }
+      if (lobby.zone6.jumpscareLight.parent !== lobby.group) {
+        lobby.group.add(lobby.zone6.jumpscareLight);
+      }
+      gameRenderer.setJumpscareOverlay(false);
       menu.setJumpscareState('hidden');
       lobby.zone6.jumpscareLight.intensity = 0;
       if (zone5Ambush.state === 'ACTIVE') {
@@ -1398,7 +1499,11 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
       } else if (catwalkFinale.phase === 'WINDOW_ACTIVE') {
         chasePatchesAnimator.update(menu.isPlaying() ? dt : 0, 'FERAL_CHASE', false, 0);
         const t = 1 - catwalkFinale.windowRemaining / Math.max(0.01, catwalkFinale.config.windowDuration);
-        const catwalkZ = (ZONE6_EXIT_Z - 0.5) + t * (ZONE6_CATWALK_CRATE_Z - 0.5 - (ZONE6_EXIT_Z - 0.5));
+        // Emerge continuously from behind the breached vent bulkhead (ZONE6_EXIT_Z + 0.9)
+        // straight onto the breakaway section under the crate — never teleporting ahead of the player
+        const startZ = ZONE6_EXIT_Z + 0.9;
+        const endZ = ZONE6_CATWALK_CRATE_Z - 0.8;
+        const catwalkZ = startZ + t * (endZ - startZ);
         lobby.zone6.chasePatchesRig.root.visible = true;
         lobby.zone6.chasePatchesRig.root.position.set(ZONE6_VENT_CENTER_X, 0, catwalkZ);
         lobby.zone6.chasePatchesRig.root.rotation.set(0, Math.PI, 0);
@@ -1471,7 +1576,8 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
     );
     lobby.zone1.setKeypadVisual(keypad.state, keypad.getEntered().length);
     lobby.zone1.setCrtPlaying('green', vhsPlayer.state === 'PLAYING' && vhsPlayer.activeVcrColor === 'green');
-    lobby.zone1.setCrtPlaying('blue', vhsPlayer.state === 'PLAYING' && vhsPlayer.activeVcrColor === 'blue');
+    lobby.zone1.setCrtPlaying('blue', vhsPlayer.state === 'PLAYING' && vhsPlayer.activeTape?.id === BLUE_VHS_TAPE.id);
+    lobby.zone6.setZone7CrtPlaying(vhsPlayer.state === 'PLAYING' && vhsPlayer.activeTape?.id === FINAL_VHS_TAPE.id);
     const hoveredId = menu.isPlaying() && !isJumpscare ? raycastInteractable() : null;
     hud.setInteractPrompt(
       hoveredId
@@ -1490,7 +1596,8 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
             makeAFriend,
             zone5Ambush,
             chaseDirector,
-            catwalkFinale
+            catwalkFinale,
+            zone7Ending
           )
         : null
     );

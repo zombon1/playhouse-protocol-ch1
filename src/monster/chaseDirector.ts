@@ -35,6 +35,7 @@ export interface BlastDoorConfig {
 export interface NearMissConfig {
   id: string;
   progress: number;
+  triggerLead?: number;
   side: NearMissSide;
   duration: number;
 }
@@ -100,8 +101,8 @@ export const DEFAULT_CHASE_CONFIG: ChaseConfig = {
     { id: BLAST_DOOR_2_ID, progress: 61.0, windowDuration: 3.0, monsterDelay: 3.2, fatalOnMiss: false },
   ],
   nearMisses: [
-    { id: NEAR_MISS_1_ID, progress: 14.0, side: 'left', duration: 1.1 },
-    { id: NEAR_MISS_2_ID, progress: 51.0, side: 'right', duration: 1.1 },
+    { id: NEAR_MISS_1_ID, progress: 14.0, triggerLead: 4.5, side: 'left', duration: 1.25 },
+    { id: NEAR_MISS_2_ID, progress: 51.0, triggerLead: 4.5, side: 'right', duration: 1.25 },
   ],
 };
 
@@ -340,7 +341,8 @@ export class ChaseDirector {
     for (const cfg of this.config.nearMisses) {
       const rt = this.nearMisses.get(cfg.id);
       if (!rt) continue;
-      if (!rt.triggered && this.playerProgress >= cfg.progress) {
+      const triggerAt = cfg.progress - (cfg.triggerLead ?? 0);
+      if (!rt.triggered && this.playerProgress >= triggerAt) {
         rt.triggered = true;
         rt.active = true;
         rt.elapsed = 0;

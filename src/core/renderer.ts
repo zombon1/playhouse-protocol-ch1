@@ -2,10 +2,12 @@ import * as THREE from 'three';
 
 export interface GameRenderer {
   scene: THREE.Scene;
+  jumpscareScene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   renderer: THREE.WebGLRenderer;
   setFov: (fov: number) => void;
   setMotionBlur: (enabled: boolean) => void;
+  setJumpscareOverlay: (active: boolean) => void;
   render: (angularSpeed?: number) => void;
   dispose: () => void;
 }
@@ -14,6 +16,10 @@ export function createGameRenderer(canvas: HTMLCanvasElement): GameRenderer {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0c0e14);
   scene.fog = new THREE.FogExp2(0x0c0e14, 0.045);
+
+  const jumpscareScene = new THREE.Scene();
+  const jumpscareAmbient = new THREE.AmbientLight(0xdbe6ff, 0.45);
+  jumpscareScene.add(jumpscareAmbient);
 
   const camera = new THREE.PerspectiveCamera(
     80,
@@ -54,6 +60,7 @@ export function createGameRenderer(canvas: HTMLCanvasElement): GameRenderer {
   window.addEventListener('resize', onResize);
 
   let motionBlurEnabled = true;
+  let jumpscareOverlayActive = false;
 
   const setFov = (fov: number): void => {
     camera.fov = fov;
@@ -68,6 +75,10 @@ export function createGameRenderer(canvas: HTMLCanvasElement): GameRenderer {
     }
   };
 
+  const setJumpscareOverlay = (active: boolean): void => {
+    jumpscareOverlayActive = active;
+  };
+
   const render = (angularSpeed = 0): void => {
     if (motionBlurEnabled && angularSpeed > 0.015) {
       const blurPx = Math.min(2.5, angularSpeed * 18);
@@ -75,7 +86,14 @@ export function createGameRenderer(canvas: HTMLCanvasElement): GameRenderer {
     } else if (canvas.style.filter) {
       canvas.style.filter = '';
     }
+    renderer.autoClear = true;
     renderer.render(scene, camera);
+    if (jumpscareOverlayActive) {
+      renderer.autoClear = false;
+      renderer.clearDepth();
+      renderer.render(jumpscareScene, camera);
+      renderer.autoClear = true;
+    }
   };
 
   const dispose = (): void => {
@@ -84,5 +102,15 @@ export function createGameRenderer(canvas: HTMLCanvasElement): GameRenderer {
     renderer.dispose();
   };
 
-  return { scene, camera, renderer, setFov, setMotionBlur, render, dispose };
+  return {
+    scene,
+    jumpscareScene,
+    camera,
+    renderer,
+    setFov,
+    setMotionBlur,
+    setJumpscareOverlay,
+    render,
+    dispose,
+  };
 }

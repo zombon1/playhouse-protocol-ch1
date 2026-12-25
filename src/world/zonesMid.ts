@@ -154,7 +154,7 @@ function buildCircuitProps(
     const pz = pole.position.z;
     // Bolted steel base flange + cylindrical steel mast
     addBox(group, colliders, [0.44, 0.12, 0.44], [px, 0.06, pz], metalMat, false);
-    addBox(group, colliders, [0.22, 2.5, 0.22], [px, 1.25, pz], metalMat, true);
+    addBox(group, colliders, [0.22, 2.38, 0.22], [px, 1.31, pz], metalMat, true);
     const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.14, 10), metalMat);
     cap.position.set(px, 2.55, pz);
     group.add(cap);
@@ -254,14 +254,14 @@ export function buildZone4CraneHub(
   addBox(group, colliders, [0.38, 0.22, 2.4], [-8, 6.91, -38.0], lintelMat);
 
   // Dark recessed maintenance alcove behind upper doorway + steel frame + top-anchored rolling shutter
-  addBox(group, colliders, [4.2, 0.2, 3.4], [-10.3, 3.5, -38.0], darkRecessMat, false);
-  addBox(group, colliders, [4.2, 0.2, 3.4], [-10.3, 6.95, -38.0], darkRecessMat, false);
-  addBox(group, colliders, [0.2, 3.6, 3.4], [-12.3, 5.2, -38.0], darkRecessMat, false);
-  addBox(group, colliders, [4.2, 3.6, 0.2], [-10.3, 5.2, -39.6], darkRecessMat, false);
-  addBox(group, colliders, [4.2, 3.6, 0.2], [-10.3, 5.2, -36.4], darkRecessMat, false);
-  addBox(group, colliders, [0.26, 3.25, 0.18], [-7.82, 5.22, -39.2], industrialMat, false);
-  addBox(group, colliders, [0.26, 3.25, 0.18], [-7.82, 5.22, -36.8], industrialMat, false);
-  addBox(group, colliders, [0.3, 0.24, 2.6], [-7.82, 6.84, -38.0], hazardMat, false);
+  addBox(group, colliders, [4.0, 0.2, 3.0], [-10.2, 3.5, -38.0], darkRecessMat, false);
+  addBox(group, colliders, [4.0, 0.2, 3.0], [-10.2, 6.95, -38.0], darkRecessMat, false);
+  addBox(group, colliders, [0.2, 3.25, 3.4], [-12.3, 5.225, -38.0], darkRecessMat, false);
+  addBox(group, colliders, [4.0, 3.25, 0.2], [-10.2, 5.225, -39.6], darkRecessMat, false);
+  addBox(group, colliders, [4.0, 3.25, 0.2], [-10.2, 5.225, -36.4], darkRecessMat, false);
+  addBox(group, colliders, [0.2, 3.12, 0.18], [-7.7, 5.16, -39.2], industrialMat, false);
+  addBox(group, colliders, [0.2, 3.12, 0.18], [-7.7, 5.16, -36.8], industrialMat, false);
+  addBox(group, colliders, [0.24, 0.24, 2.6], [-7.7, 6.84, -38.0], hazardMat, false);
 
   // Rolling shutter anchored at top header (y = 6.74), scaling downward 0.04 -> 1.0
   const stalkShutterPivot = new THREE.Group();
@@ -279,7 +279,7 @@ export function buildZone4CraneHub(
   }
   addBox(group, colliders, [0.08, 0.08, 14.8], [-5.62, 4.45, -36.0], hazardMat, false);
   for (let rz = -43; rz <= -29; rz += 2.3) {
-    addBox(group, colliders, [0.07, 0.9, 0.07], [-5.62, 4.0, rz], industrialMat, false);
+    addBox(group, colliders, [0.07, 0.8, 0.07], [-5.62, 4.01, rz], industrialMat, false);
   }
 
   // Full articulated Patches crouched slightly so he fits cleanly inside the 3.2m framed doorway
@@ -484,6 +484,9 @@ export function buildZone5AssemblyHall(
   addBox(group, colliders, [18, 0.2, 20], [0, -0.1, -54], mats.floorMat, false);
   addBox(group, colliders, [18, 0.2, 20], [0, 7.1, -54], mats.ceilingMat, false);
   addBox(group, colliders, [0.4, 7, 20.4], [-9, 3.5, -54], mats.wallMat);
+  // South corner infill walls closing Zone 5 (x: ±9) flush against Zone 4 (x: ±8) at z = -44
+  addBox(group, colliders, [0.6, 7, 0.4], [-8.5, 3.5, -44], mats.wallMat);
+  addBox(group, colliders, [0.6, 7, 0.4], [8.5, 3.5, -44], mats.wallMat);
   // East wall split cleanly around South-East Emergency Escape Vent (z: -49.5..-46.7, y: 0..2.7)
   addBox(group, colliders, [0.4, 7, 14.7], [9, 3.5, -56.85], mats.wallMat);
   addBox(group, colliders, [0.4, 7, 2.9], [9, 3.5, -45.25], mats.wallMat);
@@ -591,11 +594,11 @@ export function buildZone5AssemblyHall(
   const exitGateCollider: AABB = { minX: -1.4, maxX: 1.4, minY: 0, maxY: 2.8, minZ: -64.15, maxZ: -63.85 };
   group.add(createRoomSign('CONVEYOR EXIT', '#e74c3c', [0, 3.35, -63.75], 0));
   const tunnelWallMat = new THREE.MeshStandardMaterial({ color: 0x0d1016, roughness: 0.92 });
-  addBox(group, colliders, [4.6, 0.2, 9.4], [0, -0.1, -68.7], mats.floorMat, false);
-  addBox(group, colliders, [4.6, 0.2, 9.4], [0, 3.8, -68.7], tunnelWallMat, false);
-  addBox(group, colliders, [0.3, 3.9, 9.4], [-2.3, 1.85, -68.7], tunnelWallMat);
-  addBox(group, colliders, [0.3, 3.9, 9.4], [2.3, 1.85, -68.7], tunnelWallMat);
-  addBox(group, colliders, [4.6, 3.9, 0.3], [0, 1.85, -73.4], tunnelWallMat);
+  addBox(group, colliders, [4.3, 0.2, 9.05], [0, -0.1, -68.725], mats.floorMat, false);
+  addBox(group, colliders, [4.3, 0.2, 9.05], [0, 3.9, -68.725], tunnelWallMat, false);
+  addBox(group, colliders, [0.3, 3.8, 9.05], [-2.3, 1.9, -68.725], tunnelWallMat);
+  addBox(group, colliders, [0.3, 3.8, 9.05], [2.3, 1.9, -68.725], tunnelWallMat);
+  addBox(group, colliders, [4.9, 3.8, 0.3], [0, 1.9, -73.4], tunnelWallMat);
 
   const tunnelLight = new THREE.PointLight(0xd93025, 0, 12, 1.6);
   tunnelLight.position.set(0, 2.9, -66.8);
