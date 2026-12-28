@@ -8,10 +8,10 @@ Everything in the prototype — 3D geometry, articulated monster rigs, canvas te
 
 - **7 Progression Zones:** Reception & Gift Shop keypad puzzle → Central Rotunda blackout → Power Room wire puzzle → Crane Hub fuse hunt → "Make-A-Friend" Assembly Hall → Conveyor Vent & Blast-Door Chase → Catwalk Finale & Parlor ending.
 - **Controls (Desktop Keyboard + Mouse):**
-  - `WASD` — Move | `Shift` — Sprint | `Ctrl` or `C` — Crouch
+  - `WASD` or `Arrow Keys` — Move | `Shift` — Sprint | `Ctrl` or `C` — Crouch
   - `Mouse` (Click canvas for Pointer Lock) — Look
-  - `LMB` / `Q` — Fire / hold Blue Left Hand | `RMB` / `E` — Fire / hold Red Right Hand
-  - `E` or `F` — Interact (buttons, VHS tapes, VCRs, keypad, levers) | `T` — Flashlight | `Esc` — Pause & Settings
+  - `LMB` — Fire / hold Blue Left Hand | `RMB` — Fire / hold Red Right Hand
+  - `E` or `F` — Interact (pickups, VCRs, keypad, breakers, levers, blast doors) | `Esc` — Pause & Menus
 
 ## Tech Stack
 
