@@ -2,4 +2,15 @@ node_modules
 dist
 .bin
 *.log
+coverage/
 
+# Environment & local overrides
+.env
+.env.*
+*.local
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

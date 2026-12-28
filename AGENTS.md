@@ -14,8 +14,8 @@
 ## Never do
 - Only change what the current task requires. Don't refactor, rename,
   or reformat unrelated code. If you notice something else worth
-- Never hardcode or expose API keys, secrets or passwords. Use
   fixing, tell me instead of fixing it.
+- Never hardcode or expose API keys, secrets or passwords. Use
   environment variables and never commit .env files.
 - Rate-limit any endpoint that costs money or calls a paid API.
 - Validate all user input on the server, never only in the browser.
@@ -27,12 +27,11 @@
 - Keep files small and modular (aim for under ~250 lines per file).
 - Never delete or weaken tests just to make them pass.
 - Never say "done" unless tests and lint pass.
-Set up CI (lint, type-check and tests on every push to GitHub). This is the guardrail that lives in the repo instead of in one tool. The AI generates it in Phase 4, and you only confirm it shows green.
 
-## Automatické logování (Self-updating rules)
-- Kdykoli v tomto chatu opravíš bug, změníš chování existující mechaniky nebo tě opravím v tom, jak má něco fungovat, na konci úkolu automaticky přidej jednořádkové pravidlo do sekce `## Known Pitfalls / Invariants` níže (nebo do `ARCHITECTURE.md` u architektonických rozhodnutí).
-- Zapiš pouze obecné pravidlo, které zabrání opakování chyby v dalších slicech (ne deníček toho, co se kdy měnilo).
-- Pokud by stejné pravidlo už existovalo, nezapisuj duplicitu, ale uprav stávající řádek.
+## Self-Updating Rules
+- Whenever you fix a bug in this chat, change the behavior of an existing mechanic, or are corrected on how something should work, automatically append a single-line rule to `## Known Pitfalls / Invariants` below (or to `ARCHITECTURE.md` for architectural decisions) at the end of the task.
+- Record only a general rule that prevents repeating the mistake in future slices (not a changelog of what changed and when).
+- If an equivalent rule already exists, update the existing line instead of adding a duplicate.
 
 
 ## Known Pitfalls / Invariants

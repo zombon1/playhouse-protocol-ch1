@@ -1,74 +1,58 @@
 # Playhouse Protocol: Chapter 1
 
-A client-side first-person 3D horror game built with **TypeScript** (strict ES2022), **Three.js** (WebGL2), **Web Audio API**, and **Vite**. Progress checkpoints and settings are persisted locally in browser `localStorage` (`playhouse_save_v1` and `playhouse_settings_v1`).
+A browser-based first-person 3D mascot-horror puzzle-adventure prototype inspired by *Poppy Playtime: Chapter 1*. Explore an abandoned toy factory across 7 connected zones, unlock a dual-hand mechanical tether rig, route live electrical circuits around conductive poles, collect VHS lore tapes, and survive a high-speed vent and catwalk chase against **Patches** — an articulated, stitched-together feral hound mascot.
 
-## Prerequisites
+Everything in the prototype — 3D geometry, articulated monster rigs, canvas textures, CRT scanline overlays, and sound effects — is generated procedurally in code with zero external binary assets or backend services.
 
-- [Node.js](https://nodejs.org/) 22 (matching `.github/workflows/ci.yml`)
-- `npm` (bundled with Node.js)
+## Gameplay Highlights & Controls
 
-## Install
+- **7 Progression Zones:** Reception & Gift Shop keypad puzzle → Central Rotunda blackout → Power Room wire puzzle → Crane Hub fuse hunt → "Make-A-Friend" Assembly Hall → Conveyor Vent & Blast-Door Chase → Catwalk Finale & Parlor ending.
+- **Controls (Desktop Keyboard + Mouse):**
+  - `WASD` — Move | `Shift` — Sprint | `Ctrl` or `C` — Crouch
+  - `Mouse` (Click canvas for Pointer Lock) — Look
+  - `LMB` / `Q` — Fire / hold Blue Left Hand | `RMB` / `E` — Fire / hold Red Right Hand
+  - `E` or `F` — Interact (buttons, VHS tapes, VCRs, keypad, levers) | `T` — Flashlight | `Esc` — Pause & Settings
 
-Install dependencies from the lockfile:
+## Tech Stack
+
+- **Language:** TypeScript (ES2022, `strict` mode)
+- **3D & Audio:** Three.js (WebGL2) + custom AABB/raycast kinematics + procedural Web Audio API synthesizer
+- **UI & Persistence:** Vanilla HTML5/CSS3 HUD & menus + versioned browser `localStorage` checkpoints and settings
+- **Tooling & CI:** Vite, Vitest, ESLint (`--max-warnings 0`), and GitHub Actions CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml))
+
+## Running Locally
+
+Requires [Node.js](https://nodejs.org/) 22+ and `npm`.
 
 ```bash
+# Install dependencies
 npm ci
-```
 
-*(Alternatively, use `npm install` when updating dependencies locally.)*
-
-## Run
-
-Start the local Vite development server:
-
-```bash
+# Start local dev server at http://localhost:5173
 npm run dev
-```
 
-By default, the app is served at `http://localhost:5173` (configured in `vite.config.ts`).
-
-To serve and inspect the production bundle locally after building:
-
-```bash
-npm run preview
-```
-
-## Test
-
-Run the unit test suite with Vitest:
-
-```bash
+# Run unit & geometry invariant tests (Vitest)
 npm test
-```
 
-*(Executes `vitest run`.)*
-
-## Lint & Type-Check
-
-Run ESLint (with zero warnings allowed) and the TypeScript compiler check:
-
-```bash
+# Run ESLint and TypeScript type-checking
 npm run lint
-```
 
-*(Executes `eslint src tests --max-warnings 0 && tsc --noEmit`.)*
-
-## Build
-
-Type-check and create a static production build in `dist/`:
-
-```bash
+# Build production static bundle into dist/ (preview with `npm run preview`)
 npm run build
 ```
 
-*(Executes `tsc --noEmit && vite build`.)*
+## Spec-Driven AI-Assisted Workflow
 
-## CI
+This prototype was built iteratively using a structured, spec-driven AI-assisted engineering workflow where product scope, architecture, vertical slices, and self-updating agent guardrails were defined and maintained alongside the code:
 
-Every push and pull request runs `npm ci`, `npm run lint`, `npm test`, and `npm run build` via [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+- [`SPEC.md`](SPEC.md) — Product goals, non-goals, user stories, and 7-zone acceptance criteria.
+- [`ARCHITECTURE.md`](ARCHITECTURE.md) — Key technical trade-offs, client-side data flow diagram, and module layout.
+- [`PLAN.md`](PLAN.md) — Ordered vertical slices (Slices 1–15) from basic first-person room movement to the chase finale and CI pipeline.
+- [`AGENTS.md`](AGENTS.md) — Stack constraints, verification commands, and accumulated domain invariants / known pitfalls enforced during AI-assisted implementation.
 
-## Further Documentation
+## Known Limitations / Work in Progress
 
-- [`SPEC.md`](SPEC.md) — product specification
-- [`ARCHITECTURE.md`](ARCHITECTURE.md) — architectural decisions, data flow, and folder structure
-- [`AGENTS.md`](AGENTS.md) — project conventions and guardrails
+- **Procedural Programmer Art & Synth Audio:** Environments, props, character rigs, and audio cues are constructed procedurally from Three.js primitives, HTML5 Canvas textures, and Web Audio oscillators rather than authored 3D models or recorded voice acting.
+- **Desktop Browser Only:** Requires a WebGL2-capable desktop browser with Keyboard + Mouse (Pointer Lock API); mobile touch controls and gamepads are not supported.
+- **Local-Only Saves:** Checkpoints and settings live solely in browser `localStorage` (`playhouse_save_v1`, `playhouse_settings_v1`).
+- **Prototype Rough Edges & File Growth:** While automated tests enforce core state transitions, puzzle logic, and non-overlapping room geometry, some visual/gameplay tuning remains work-in-progress, and several core orchestration/zone files (`src/main.ts`, `src/world/zones*.ts`, `src/monster/chaseDirector.ts`) grew beyond the initial 250-line modular target in [`ARCHITECTURE.md`](ARCHITECTURE.md) and are candidates for future refactoring.

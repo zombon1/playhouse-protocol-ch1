@@ -29,8 +29,8 @@ export const GREEN_VHS_TAPE: VhsTapeDefinition = {
   duration: 12,
   subtitles: [
     { start: 0, end: 4, text: 'Welcome back to the Playhouse Factory. Please check in at Reception.' },
-    { start: 4, end: 8, text: 'Security is locked down — check the Gift Shop train display for the color order.' },
-    { start: 8, end: 12, text: 'Enter the four colors on the Security keypad to retrieve your equipment.' },
+    { start: 4, end: 8, text: 'Security is locked down — check the Gift Shop train cars from the front engine to the back for the color code.' },
+    { start: 8, end: 12, text: 'Enter those four colors in order on the Security keypad to retrieve your equipment.' },
   ],
 };
 

@@ -161,6 +161,7 @@ export function createGiftShopDisplayShelf(): THREE.Group {
     g.add(miniPlush);
   }
   for (let i = 0; i < 5; i++) {
+    if (i === 2) continue; // Keep center upright divider clear
     const z = -1.4 + i * 0.7;
     const mat = new THREE.MeshStandardMaterial({ color: boxColors[(i + 2) % boxColors.length], roughness: 0.45 });
     const box = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.3, 0.34), mat);
