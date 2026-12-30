@@ -1626,6 +1626,7 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
     );
     vhsSynth.syncSubtitleVoice(menu.isPlaying() ? subtitle : null);
 
+    hud.updateFps(now);
     gameRenderer.render(angularSpeed);
     animationFrameId = requestAnimationFrame(tick);
   };

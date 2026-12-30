@@ -179,6 +179,21 @@ const HUD_CSS = `
 .vhs-subtitle { font-size: 13px; line-height: 1.4; min-height: 18px; }
 .vhs-bar { margin-top: 8px; height: 3px; background: rgba(255, 255, 255, 0.16); border-radius: 2px; overflow: hidden; }
 .vhs-bar-fill { height: 100%; width: 0%; background: #3fb950; transition: width 0.08s linear; }
+#fps-hud {
+  position: fixed;
+  right: 24px;
+  top: 24px;
+  z-index: 10;
+  pointer-events: none;
+  padding: 8px 14px;
+  border-radius: 4px;
+  background: rgba(18, 18, 22, 0.85);
+  border: 1px solid #333;
+  font-family: 'Courier New', monospace;
+  font-size: 13px;
+  letter-spacing: 1px;
+  color: #79c0ff;
+}
 `;
 
 const STATE_LABELS: Record<GrabPackState, string> = {
@@ -203,6 +218,9 @@ export class HudController {
   private readonly vhsTitleEl: HTMLDivElement;
   private readonly vhsSubEl: HTMLDivElement;
   private readonly vhsFillEl: HTMLDivElement;
+  private readonly fpsEl: HTMLDivElement;
+  private fpsFrames = 0;
+  private fpsLastSampleMs = 0;
   private autoSaveTimer: number | null = null;
   private readonly crosshair: HTMLElement | null;
 
@@ -263,6 +281,10 @@ export class HudController {
       <div class="vhs-bar"><div class="vhs-bar-fill"></div></div>
     `;
 
+    this.fpsEl = document.createElement('div');
+    this.fpsEl.id = 'fps-hud';
+    this.fpsEl.textContent = '-- FPS';
+
     const overlay = document.getElementById('hud-overlay') ?? document.body;
     overlay.appendChild(this.container);
     overlay.appendChild(this.redContainer);
@@ -270,6 +292,7 @@ export class HudController {
     overlay.appendChild(this.autoSaveEl);
     overlay.appendChild(this.interactPromptEl);
     overlay.appendChild(this.vhsOverlayEl);
+    overlay.appendChild(this.fpsEl);
     this.statusEl = this.container.querySelector('#grabpack-status') as HTMLSpanElement;
     this.redStatusEl = this.redContainer.querySelector('#grabpack-red-status') as HTMLSpanElement;
     this.scanRingFill = this.scanContainer.querySelector('.scan-ring-fill') as SVGCircleElement;
@@ -374,6 +397,21 @@ export class HudController {
     this.vhsFillEl.style.width = `${Math.round(Math.min(1, Math.max(0, progress)) * 100)}%`;
   }
 
+  public updateFps(nowMs: number): void {
+    if (this.fpsLastSampleMs === 0) {
+      this.fpsLastSampleMs = nowMs;
+      return;
+    }
+    this.fpsFrames += 1;
+    const elapsed = nowMs - this.fpsLastSampleMs;
+    if (elapsed >= 250) {
+      const fps = Math.round((this.fpsFrames * 1000) / elapsed);
+      this.fpsEl.textContent = `${fps} FPS`;
+      this.fpsFrames = 0;
+      this.fpsLastSampleMs = nowMs;
+    }
+  }
+
   public dispose(): void {
     if (this.autoSaveTimer !== null) {
       window.clearTimeout(this.autoSaveTimer);
@@ -385,6 +423,7 @@ export class HudController {
     this.autoSaveEl.remove();
     this.interactPromptEl.remove();
     this.vhsOverlayEl.remove();
+    this.fpsEl.remove();
     if (this.crosshair) {
       this.crosshair.classList.remove('in-range', 'attached');
     }
