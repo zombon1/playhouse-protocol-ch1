@@ -15,6 +15,7 @@ export interface MenuCallbacks {
   onLoadCheckpoint?: (zone: ZoneId) => void;
   onResume: () => void;
   onReturnToTitle?: () => void;
+  onToggleFullscreen?: () => void;
 }
 
 const STYLE_ID = 'playhouse-menu-styles';
@@ -83,6 +84,11 @@ const MENU_CSS = `
 .victory-stats {
   font-size: 12px; letter-spacing: 1px; color: #8b949e; margin-bottom: 20px;
 }
+.menu-controls-hint {
+  margin-top: 16px; padding-top: 12px; border-top: 1px solid #21262d;
+  font-size: 11px; line-height: 1.5; letter-spacing: 0.8px; color: #8b949e;
+  text-align: center;
+}
 `;
 
 export class MenuController {
@@ -113,6 +119,7 @@ export class MenuController {
   private continueBtn!: HTMLButtonElement;
   private checkpointsBtn!: HTMLButtonElement;
   private playBtn!: HTMLButtonElement;
+  private fullscreenButtons: HTMLButtonElement[] = [];
 
   constructor(store: SettingsStore, callbacks: MenuCallbacks) {
     this.store = store;
@@ -191,6 +198,13 @@ export class MenuController {
     }
   }
 
+  public setFullscreenState(isFullscreen: boolean): void {
+    const label = isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen';
+    for (const btn of this.fullscreenButtons) {
+      btn.textContent = label;
+    }
+  }
+
   public dispose(): void {
     this.unsubscribe();
     window.removeEventListener('keydown', this.onKeyDown);
@@ -225,8 +239,10 @@ export class MenuController {
         <button class="menu-btn primary" data-action="continue" style="display: none">Continue</button>
         <button class="menu-btn" data-action="checkpoints" style="display: none">Load Checkpoint</button>
         <button class="menu-btn primary" data-action="play">Play</button>
+        <button class="menu-btn" data-action="fullscreen">Enter Fullscreen</button>
         <button class="menu-btn" data-action="title-settings">Settings</button>
       </div>
+      <div class="menu-controls-hint">WASD: MOVE · SHIFT: SPRINT · C: CROUCH · E: INTERACT · LMB/RMB: HANDS</div>
     `;
 
     this.pausePanel = document.createElement('div');
@@ -236,9 +252,11 @@ export class MenuController {
       <div class="menu-subtitle">PRESS RESUME TO LOCK POINTER</div>
       <div class="menu-actions">
         <button class="menu-btn primary" data-action="resume">Resume</button>
+        <button class="menu-btn" data-action="fullscreen">Enter Fullscreen</button>
         <button class="menu-btn" data-action="pause-settings">Settings</button>
         <button class="menu-btn" data-action="to-title">Title Screen</button>
       </div>
+      <div class="menu-controls-hint">WASD: MOVE · SHIFT: SPRINT · C: CROUCH · E: INTERACT · LMB/RMB: HANDS</div>
     `;
 
     this.settingsPanel = document.createElement('div');
@@ -315,6 +333,14 @@ export class MenuController {
     this.playBtn = this.titlePanel.querySelector('[data-action="play"]') as HTMLButtonElement;
     this.checkpointsList = this.checkpointsPanel.querySelector('#checkpoints-list') as HTMLDivElement;
     this.victoryStats = this.victoryPanel.querySelector('#victory-stats') as HTMLDivElement;
+    this.fullscreenButtons = Array.from(
+      this.overlay.querySelectorAll('[data-action="fullscreen"]')
+    ) as HTMLButtonElement[];
+    for (const btn of this.fullscreenButtons) {
+      btn.addEventListener('click', () => {
+        this.callbacks.onToggleFullscreen?.();
+      });
+    }
     this.continueBtn.addEventListener('click', () => {
       this.callbacks.onContinue?.();
     });

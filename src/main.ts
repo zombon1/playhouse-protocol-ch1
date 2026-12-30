@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { AudioEngine } from './core/audio';
+import { BrowserGuard } from './core/browserGuard';
 import { InputManager } from './core/input';
 import { PlayerController } from './core/player';
 import { createGameRenderer } from './core/renderer';
@@ -321,7 +322,7 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
       chaseStepTimer = 0;
       audio.playDoorImpact();
       if (statusBadge) {
-        statusBadge.textContent = 'RUN! PATCHES IS RIGHT BEHIND YOU — SHIFT TO SPRINT!';
+        statusBadge.textContent = 'RUN! PATCHES IS RIGHT BEHIND YOU — SHIFT TO SPRINT, C TO CROUCH!';
       }
     } else if (event.type === 'near_miss') {
       audio.playNearMissSmash();
@@ -713,7 +714,10 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
     return { x: anchorWorld.x, y: anchorWorld.y, z: anchorWorld.z };
   };
 
+  let browserGuard: BrowserGuard | null = null;
+
   const requestLock = (): void => {
+    void browserGuard?.enterFullscreen();
     if (canvas.requestPointerLock) {
       canvas.requestPointerLock();
     }
@@ -915,7 +919,7 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
       statusBadge.textContent =
         save.currentZone === 'zone6_vent_chase'
           ? 'ZONE 6 CHECKPOINT // PRESS THE GREEN CONVEYOR GATE BUTTON TO START THE CHASE!'
-          : `${cp.label} // WASD: MOVE | E: INTERACT | LMB: BLUE HAND | ESC: PAUSE`;
+          : `${cp.label} // WASD: MOVE | C: CROUCH | E: INTERACT | LMB: BLUE HAND | ESC: PAUSE`;
     }
   };
 
@@ -982,7 +986,20 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
     menu.setScreen('paused');
   }
     },
+    onToggleFullscreen: () => {
+      void browserGuard?.toggleFullscreen();
+    },
   });
+  browserGuard = new BrowserGuard({
+    shouldWarnOnUnload: () => {
+      const screen = menu.getScreen();
+      return screen !== 'title' && screen !== 'victory';
+    },
+    onFullscreenChange: (active) => {
+      menu.setFullscreenState(active);
+    },
+  });
+  menu.setFullscreenState(browserGuard.isFullscreen());
   syncMenuSaveState();
   if (urlCheckpoint) {
     applyCheckpoint(gameStore.loadCheckpoint(urlCheckpoint, true), urlCheckpoint === 'zone1_lobby');
@@ -1000,7 +1017,7 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
 
     if (statusBadge) {
       statusBadge.textContent = locked
-        ? 'POINTER LOCKED // WASD: MOVE | LMB: BLUE HAND | ESC: PAUSE'
+        ? 'POINTER LOCKED // WASD: MOVE | C: CROUCH | LMB: BLUE HAND | ESC: PAUSE'
         : 'PAUSED // CLICK RESUME OR PRESS PLAY';
     }
   });
@@ -1220,7 +1237,7 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
   }
         }
         if (statusBadge && player.currentZone !== 'zone6_vent_chase') {
-          statusBadge.textContent = `${cp.label} // WASD: MOVE | LMB/RMB: HANDS | ESC: PAUSE`;
+          statusBadge.textContent = `${cp.label} // WASD: MOVE | C: CROUCH | LMB/RMB: HANDS | ESC: PAUSE`;
         }
       }
       zone5Ambush.update(dt, { x: player.position.x, z: player.position.z });
@@ -1628,6 +1645,7 @@ export function startApp(canvas: HTMLCanvasElement): () => void {
     hud.dispose();
     vhsSynth.dispose();
     audio.dispose();
+    browserGuard?.dispose();
     menu.dispose();
     input.dispose();
     gameRenderer.dispose();
