@@ -169,6 +169,32 @@ function buildCircuitProps(
     poleMats.set(pole.id, ringMat);
   }
 
+  // Permanent energized wire segments shown once circuit completes
+  const completedWireGroup = new THREE.Group();
+  completedWireGroup.visible = false;
+  const wireMat = new THREE.MeshStandardMaterial({
+    color: 0x58d5ff,
+    emissive: 0x22b8ff,
+    emissiveIntensity: 1.5,
+    roughness: 0.25,
+  });
+  const wirePts = [
+    config.socketPosition,
+    ...config.poles.map((p) => p.position),
+    config.receptorPosition,
+  ];
+  const up = new THREE.Vector3(0, 1, 0);
+  for (let i = 0; i < wirePts.length - 1; i++) {
+    const a = new THREE.Vector3(wirePts[i].x, wirePts[i].y, wirePts[i].z);
+    const b = new THREE.Vector3(wirePts[i + 1].x, wirePts[i + 1].y, wirePts[i + 1].z);
+    const len = a.distanceTo(b);
+    const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, len, 8), wireMat);
+    seg.position.copy(a).lerp(b, 0.5);
+    seg.quaternion.setFromUnitVectors(up, b.clone().sub(a).normalize());
+    completedWireGroup.add(seg);
+  }
+  group.add(completedWireGroup);
+
   return {
     setPoleEnergized: (poleId, energized) => {
       const mat = poleMats.get(poleId);
@@ -178,6 +204,7 @@ function buildCircuitProps(
       mat.emissiveIntensity = energized ? 1.5 : 0.3;
     },
     setPowerRestored: (restored) => {
+      completedWireGroup.visible = restored;
       breakerBox.statusMat.color.setHex(restored ? 0x3fb950 : 0x9e2121);
       breakerBox.statusMat.emissive.setHex(restored ? 0x3fb950 : 0x9e2121);
       breakerBox.statusMat.emissiveIntensity = restored ? 1.5 : 1.0;
