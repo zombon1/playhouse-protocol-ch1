@@ -56,3 +56,11 @@ This prototype was built iteratively using a structured, spec-driven AI-assisted
 - **Desktop Browser Only:** Requires a WebGL2-capable desktop browser with Keyboard + Mouse (Pointer Lock API); mobile touch controls and gamepads are not supported.
 - **Local-Only Saves:** Checkpoints and settings live solely in browser `localStorage` (`playhouse_save_v1`, `playhouse_settings_v1`).
 - **Prototype Rough Edges & File Growth:** While automated tests enforce core state transitions, puzzle logic, and non-overlapping room geometry, some visual/gameplay tuning remains work-in-progress, and several core orchestration/zone files (`src/main.ts`, `src/world/zones*.ts`, `src/monster/chaseDirector.ts`) grew beyond the initial 250-line modular target in [`ARCHITECTURE.md`](ARCHITECTURE.md) and are candidates for future refactoring.
+
+## Screenshots
+
+| | |
+| :---: | :---: |
+| ![Security Lobby](docs/screenshots/01-security-lobby.png)<br>*Security Lobby* | ![Central Rotunda](docs/screenshots/02-rotunda-patches.png)<br>*Central Rotunda* |
+| ![Crane Hub](docs/screenshots/03-crane-hub.png)<br>*Crane Hub* | ![Conveyor Exit](docs/screenshots/04-assembly-exit.png)<br>*Conveyor Exit* |
+| ![Vent Chase](docs/screenshots/05-vent-chase.png)<br>*Vent Chase* | ![Blast Door](docs/screenshots/06-blast-door.png)<br>*Blast Door* |
